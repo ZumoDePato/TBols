@@ -36,17 +36,21 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Icono y ajustes
+      - name: Icono
         run: |
           RES=android/app/src/main/res
           rm -rf $RES/mipmap-anydpi-v26
-          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
-            n=${d%%:*}; s=${d##*:}
-            convert icon-512.png -resize ${s}x${s} $RES/mipmap-$n/ic_launcher.png
-            cp $RES/mipmap-$n/ic_launcher.png $RES/mipmap-$n/ic_launcher_round.png
-            cp $RES/mipmap-$n/ic_launcher.png $RES/mipmap-$n/ic_launcher_foreground.png
-          done
-          sed -i 's#<resources>#<resources>\n    <style name="AppTheme.NoActionBarLaunch" parent="AppTheme.NoActionBar"><item name="android:windowBackground">@android:color/black</item></style>#' $RES/values/styles.xml || true
+          pip install -q pillow
+          python3 - <<'PY'
+          from PIL import Image
+          import os
+          res="android/app/src/main/res"
+          im=Image.open("icon-512.png").convert("RGBA")
+          for n,s in [("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)]:
+              r=im.resize((s,s),Image.LANCZOS)
+              for f in ("ic_launcher","ic_launcher_round","ic_launcher_foreground"):
+                  r.save(f"{res}/mipmap-{n}/{f}.png")
+          PY
 
       - name: Compilar APK
         working-directory: android
