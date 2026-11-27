@@ -114,6 +114,11 @@
   .snap{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff;border-radius:14px;padding:8px 8px 8px 12px;font-size:13px;font-weight:700}
   .snap small{color:var(--muted);font-weight:600;display:block}
   .snap button{background:var(--card2);border-radius:999px;padding:7px 12px;font-size:12.5px;font-weight:800}
+  .daysbox{margin-top:10px}
+  .adddays{width:100%;margin-top:8px;background:var(--card2);border:2px dashed var(--line);border-radius:16px;padding:11px;font-weight:800;font-size:13.5px;color:var(--text)}
+  .fchips .dchip{display:inline-flex;align-items:center;gap:8px;background:var(--ink);color:#fff;border-radius:999px;padding:7px 8px 7px 12px;font-size:13px;font-weight:700}
+  .fchips .dchip i{font-style:normal;width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:11px}
+  .dmulti{display:inline-block;background:var(--card2);border-radius:999px;padding:1px 8px;font-size:11.5px;font-weight:800;margin-left:4px;color:var(--text)}
   .frow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
   .fedit{font-size:12.5px;font-weight:800;color:var(--text);background:var(--card);padding:8px 14px;border-radius:999px}
   .fdel{align-self:center;font-size:12.5px;font-weight:700;color:var(--muted);padding:6px 10px}
@@ -351,8 +356,14 @@
   <div class="fchips" id="fFolders"></div>
 
   <div class="row">
-    <div><label>Día del bolo</label><input type="date" id="fDate" required></div>
+    <div><label>Día del bolo</label><input type="date" id="fDate"></div>
     <div><label>Me deben (€)</label><input type="number" id="fAmt" inputmode="decimal" step="0.01" min="0" placeholder="0" required></div>
+  </div>
+
+  <div class="daysbox">
+    <div class="fchips" id="fDays"></div>
+    <button type="button" class="adddays" id="addDay">＋ Añadir otro día al mismo bolo</button>
+    <div class="hint" style="margin:6px 2px 0">Para un bolo de varios días con un solo importe (ej: 2 conciertos por 150 €). Sale en el calendario cada día.</div>
   </div>
 
   <label>Notas (opcional)</label>
@@ -449,6 +460,7 @@ let calMonth = startOfMonth(new Date()), selDay = isoDay(new Date());
 const openFolders = new Set();
 let folders = load("tbols.folders", []);               // carpetas creadas (aunque estén vacías)
 const FKEY = "tbols.folders";
+let formDates = [];
 let nfCat = "Banda", flashId = null, flashFolder = null, shownTotal = 0, numTok = 0;
 const fkey = (cat,name) => cat+"|"+name;
 function ensureFolder(cat,name){ if(name && !folders.some(f=>f.cat===cat && f.name===name)){ folders.push({cat,name}); store(FKEY,folders); } }
@@ -463,12 +475,20 @@ const $ = s => document.querySelector(s);
 const eur = n => n.toLocaleString("es-ES",{minimumFractionDigits: n%1?2:0, maximumFractionDigits:2});
 function isoDay(d){ const z=new Date(d.getTime()-d.getTimezoneOffset()*60000); return z.toISOString().slice(0,10); }
 function parseDay(s){ const [y,m,d]=s.split("-").map(Number); return new Date(y,m-1,d); }
+const gDates = g => (g.dates && g.dates.length ? [...new Set(g.dates)] : [g.date]).sort();
+const endDate = g => { const a=gDates(g); return a[a.length-1]; };          // el cobro cuenta desde el último día
+function fmtDays(g){
+  const a=gDates(g); if(a.length===1) return fmtDate(a[0]);
+  const short=x=>parseDay(x).toLocaleDateString("es-ES",{day:"numeric",month:"short"});
+  const last=a[a.length-1], yr=parseDay(last).getFullYear();
+  return a.slice(0,-1).map(short).join(", ")+" y "+fmtDate(last);
+}
 function startOfMonth(d){ return new Date(d.getFullYear(), d.getMonth(), 1); }
 function fmtDate(s){ return parseDay(s).toLocaleDateString("es-ES",{day:"numeric",month:"short",year:"numeric"}); }
 function daysSince(s){ const t=new Date(); t.setHours(0,0,0,0); return Math.round((t - parseDay(s))/86400000); }
 function esc(s){ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 
-function status(g){ const d = daysSince(g.date); return d >= cfg.r ? "r" : d >= cfg.y ? "y" : "g"; }
+function status(g){ const d = daysSince(endDate(g)); return d >= cfg.r ? "r" : d >= cfg.y ? "y" : "g"; }
 const RANK = {g:0,y:1,r:2};
 const worstOf = list => list.map(status).sort((a,b)=>RANK[b]-RANK[a])[0];
 function spanText(from, to){                       // de una fecha a otra en años, meses y días reales de calendario
@@ -482,10 +502,10 @@ function spanText(from, to){                       // de una fecha a otra en añ
   return parts.join(" y ");
 }
 function ageText(g){
-  const d = daysSince(g.date), t=new Date(); t.setHours(0,0,0,0);
-  if (d < 0) return d === -1 ? "mañana" : `en ${spanText(t, parseDay(g.date))}`;
+  const d = daysSince(endDate(g)), t=new Date(); t.setHours(0,0,0,0);
+  if (d < 0) return d === -1 ? "mañana" : `en ${spanText(t, parseDay(endDate(g)))}`;
   if (d === 0) return "hoy";
-  return `hace ${spanText(parseDay(g.date), t)}`;
+  return `hace ${spanText(parseDay(endDate(g)), t)}`;
 }
 const color = s => ({g:"var(--green)",y:"var(--yellow)",r:"var(--red)"}[s]);
 const stName = s => ({g:"Reciente",y:"Tardando",r:"Atrasado"}[s]);
@@ -584,8 +604,8 @@ function visible(){ return gigs.filter(g => filter==="Todas" || g.cat===filter);
 /* ---------- Render ---------- */
 function render(){
   const unpaid = gigs.filter(g=>!g.paid);
-  const pend = unpaid.filter(g=>daysSince(g.date) >= 0);      // ya hechos y sin cobrar
-  const next = unpaid.filter(g=>daysSince(g.date) < 0);       // próximos bolos
+  const pend = unpaid.filter(g=>daysSince(endDate(g)) >= 0);      // ya hechos y sin cobrar
+  const next = unpaid.filter(g=>daysSince(endDate(g)) < 0);       // próximos bolos
   const total = pend.reduce((a,g)=>a+g.amount,0);
   const nextSum = next.reduce((a,g)=>a+g.amount,0);
   $("#sub").innerHTML = next.length
@@ -607,7 +627,7 @@ function render(){
   }).join("");
 
   const v = visible();
-  const p = v.filter(g=>!g.paid).sort((a,b)=>a.date.localeCompare(b.date));
+  const p = v.filter(g=>!g.paid).sort((a,b)=>endDate(a).localeCompare(endDate(b)));
   const d = v.filter(g=>g.paid).sort((a,b)=>(b.paidAt||"").localeCompare(a.paidAt||""));
   $("#pendCount").textContent = p.length;
 
@@ -641,7 +661,7 @@ function card(g, showFolder){
       <div class="name">${esc(g.name)}</div>
       ${g.kind?`<div class="meta">🏷️ ${esc(g.kind)}</div>`:""}
       ${g.group?`<div class="meta">👥 ${esc(g.group)}</div>`:""}
-      <div class="meta">📅 ${fmtDate(g.date)}${g.paid&&g.paidAt?` · cobrado ${fmtDate(g.paidAt)}`:""}</div>
+      <div class="meta">📅 ${fmtDays(g)}${gDates(g).length>1?`<span class="dmulti">${gDates(g).length} días</span>`:""}${g.paid&&g.paidAt?` · cobrado ${fmtDate(g.paidAt)}`:""}</div>
       ${showFolder&&g.folder?`<div class="meta">📁 ${esc(g.folder)}</div>`:""}
       ${g.notes?`<div class="meta n">${esc(g.notes)}</div>`:""}
       ${g.paid?"":`<span class="badge" style="background:${stBg(s)};color:${stFg(s)}">${stName(s)} · ${ageText(g)}</span>`}
@@ -690,7 +710,7 @@ function renderCal(){
   const offset = (calMonth.getDay()+6)%7;
   const start = new Date(calMonth); start.setDate(1-offset);
   const today = isoDay(new Date()), byDay = {};
-  visible().forEach(g=>(byDay[g.date] ||= []).push(g));
+  visible().forEach(g=>gDates(g).forEach(k=>(byDay[k] ||= []).push(g)));
   let html = ["L","M","X","J","V","S","D"].map(w=>`<div class="wd">${w}</div>`).join("");
   for (let i=0;i<42;i++){
     const d = new Date(start); d.setDate(start.getDate()+i);
@@ -712,7 +732,10 @@ function openSheet(g, preset){
   $("#fName").value = g ? g.name : "";
   $("#fGroup").value = g ? (g.group||"") : "";
   $("#fKind").value = g ? (g.kind||"") : "";
-  $("#fDate").value = g ? g.date : ($("#view-cal").hidden ? isoDay(new Date()) : selDay);
+  const gd = g ? gDates(g) : [];
+  formDates = gd.length>1 ? gd : [];
+  $("#fDate").value = g ? (gd.length>1 ? "" : gd[0]) : ($("#view-cal").hidden ? isoDay(new Date()) : selDay);
+  drawDays();
   $("#fAmt").value = g ? g.amount : "";
   $("#fNotes").value = g ? (g.notes||"") : "";
   $("#fFolder").value = g ? (g.folder||"") : "";
@@ -725,6 +748,16 @@ function openSheet(g, preset){
 }
 function show(sel){ $("#scrim").classList.add("on"); $(sel).classList.add("on"); }
 function closeSheets(){ $("#scrim").classList.remove("on"); document.querySelectorAll(".sheet").forEach(x=>x.classList.remove("on")); document.activeElement && document.activeElement.blur(); }
+function drawDays(){
+  $("#fDays").innerHTML = formDates.map(x=>`<span class="dchip">📅 ${fmtDate(x)}<i data-rmday="${x}" role="button" aria-label="Quitar día">✕</i></span>`).join("");
+}
+$("#addDay").onclick = () => {
+  const v=$("#fDate").value;
+  if(!v){ toast("Elige primero un día"); $("#fDate").focus(); return; }
+  if(!formDates.includes(v)) formDates.push(v); formDates.sort();
+  $("#fDate").value=""; drawDays(); $("#fDate").focus();
+};
+$("#fDays").onclick = e => { const x=e.target.closest("[data-rmday]"); if(x){ formDates=formDates.filter(d=>d!==x.dataset.rmday); drawDays(); } };
 function drawCats(){
   $("#fCats").innerHTML = CATS.map(c=>`<button type="button" class="${c===formCat?"on":""}" data-c="${c}" style="${c===formCat?`background:${META[c].bg};border-color:${META[c].c}`:""}"><i>${META[c].ic}</i>${c}</button>`).join("");
   $("#kindWrap").hidden = formCat !== "Otros";
@@ -753,10 +786,13 @@ $("#fFolders").onclick = e => { const b=e.target.closest("[data-fold]"); if(b){
 $("#fFolder").oninput = drawFolderChips;
 $("#sheet").onsubmit = e => {
   e.preventDefault();
-  const data = { name: $("#fName").value.trim(), group: $("#fGroup").value.trim(), cat: formCat, kind: formCat==="Otros" ? $("#fKind").value.trim() : "", date: $("#fDate").value,
+  const data = { name: $("#fName").value.trim(), group: $("#fGroup").value.trim(), cat: formCat, kind: formCat==="Otros" ? $("#fKind").value.trim() : "", date: "",
                  amount: Math.max(0, parseFloat(String($("#fAmt").value).replace(",", ".")) || 0),
                  folder: $("#fFolder").value.trim(), notes: $("#fNotes").value.trim() };
-  if (!data.name || !data.date) return;
+  const all=[...new Set([...formDates, ...($("#fDate").value?[$("#fDate").value]:[])])].sort();
+  if (!data.name) return;
+  if (!all.length){ toast("Elige el día del bolo"); $("#fDate").focus(); return; }
+  data.date=all[0]; data.dates = all.length>1 ? all : [];
   if (editingId){ Object.assign(gigs.find(g=>g.id===editingId), data); toast("Bolo actualizado"); }
   else { const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6); gigs.push({ id, paid:false, ...data }); flashId=id; toast("Bolo añadido ✅"); }
   if (data.folder){ ensureFolder(data.cat, data.folder); openFolders.add(fkey(data.cat,data.folder)); }
