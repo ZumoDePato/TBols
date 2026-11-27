@@ -328,7 +328,7 @@
   </div>
 
   <label>📁 Carpeta (opcional)</label>
-  <div class="hint" style="margin:-2px 4px 8px">Elige una carpeta de esta categoría o escribe un nombre para crear otra.</div>
+  <div class="hint" style="margin:-2px 4px 8px">Toca una carpeta existente (se pondrá su categoría) o escribe un nombre para crear otra.</div>
   <input id="fFolder" placeholder="Ej: Fiestas de Alcalá 2026">
   <div class="fchips" id="fFolders"></div>
 
@@ -638,13 +638,26 @@ function drawCats(){
   $("#kindWrap").hidden = formCat !== "Otros";
   drawFolderChips();
 }
+function allFolders(){
+  const m=new Map(); folders.forEach(f=>m.set(f.cat+"|"+f.name,f));
+  gigs.forEach(g=>{ if(g.folder) m.set(g.cat+"|"+g.folder,{cat:g.cat,name:g.folder}); });
+  return [...m.values()].sort((a,b)=> (b.cat===formCat)-(a.cat===formCat));   // primero las de la categoría elegida
+}
 function drawFolderChips(){
-  const cur = $("#fFolder").value.trim(), fs = folderNames(formCat);
-  $("#fFolders").innerHTML = fs.map(f=>`<button type="button" class="${f===cur?"on":""}" data-fold="${esc(f)}">📁 ${esc(f)}</button>`).join("")
+  const cur = $("#fFolder").value.trim(), fs = allFolders();
+  $("#fFolders").innerHTML = fs.map(f=>`<button type="button" class="${f.name===cur&&f.cat===formCat?"on":""}" data-fcat="${f.cat}" data-fold="${esc(f.name)}">📁 ${esc(f.name)} <span style="opacity:.6">${META[f.cat].ic}</span></button>`).join("")
     + (cur?`<button type="button" data-fold="">✕ Sin carpeta</button>`:"");
 }
-$("#fCats").onclick = e => { const b=e.target.closest("[data-c]"); if(b){ formCat=b.dataset.c; drawCats(); } };
-$("#fFolders").onclick = e => { const b=e.target.closest("[data-fold]"); if(b){ $("#fFolder").value=b.dataset.fold; drawFolderChips(); } };
+$("#fCats").onclick = e => { const b=e.target.closest("[data-c]"); if(b){
+  formCat=b.dataset.c;
+  // si la carpeta escrita pertenece a otra categoría, se quita para no crear una carpeta duplicada
+  const cur=$("#fFolder").value.trim();
+  if (cur && !folderNames(formCat).includes(cur) && allFolders().some(f=>f.name===cur)) $("#fFolder").value="";
+  drawCats(); } };
+$("#fFolders").onclick = e => { const b=e.target.closest("[data-fold]"); if(b){
+  $("#fFolder").value=b.dataset.fold;
+  if (b.dataset.fcat && b.dataset.fcat!==formCat){ formCat=b.dataset.fcat; drawCats(); toast(`Categoría cambiada a ${formCat}`); }   // la carpeta manda sobre la categoría
+  else drawFolderChips(); } };
 $("#fFolder").oninput = drawFolderChips;
 $("#sheet").onsubmit = e => {
   e.preventDefault();
