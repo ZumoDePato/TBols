@@ -420,6 +420,7 @@
   <div id="tRecv" hidden>
     <label>Pega aquí el código</label>
     <textarea id="tPaste" rows="5" class="mono" placeholder="TBOLS1:…"></textarea>
+    <div class="actions" style="margin:8px 0 0"><button type="button" id="tPasteBtn">📋 Pegar del portapapeles</button></div>
     <label>¿Qué hago con los datos de este dispositivo?</label>
     <div class="cats" style="grid-template-columns:1fr 1fr" id="tModes">
       <button type="button" class="on" data-tm="merge" style="background:var(--card2);border-color:var(--ink)"><i>🤝</i>Combinar</button>
@@ -675,6 +676,12 @@ $("#tShare").onclick = async () => {
   const v=$("#tCode").value; if(!v || v==="Generando…") return;
   try{ if(navigator.share){ await navigator.share({title:"Datos de Tbols", text:v}); return; } }catch(e){ if(e&&e.name==="AbortError") return; }
   $("#tCopy").click();
+};
+$("#tPasteBtn").onclick = async () => {
+  const ta=$("#tPaste"); let t="";
+  try{ t=await navigator.clipboard.readText(); }catch(e){}
+  if(t && t.trim()){ ta.value=t; toast("📋 Código pegado"); }
+  else{ ta.focus(); toast("Mantén pulsado en el cuadro y elige Pegar"); }
 };
 $("#tImport").onclick = async () => {
   let d; try{ d=await readCode($("#tPaste").value); }catch(e){ toast("Ese código no es válido"); return; }
