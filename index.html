@@ -471,11 +471,21 @@ function esc(s){ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;"
 function status(g){ const d = daysSince(g.date); return d >= cfg.r ? "r" : d >= cfg.y ? "y" : "g"; }
 const RANK = {g:0,y:1,r:2};
 const worstOf = list => list.map(status).sort((a,b)=>RANK[b]-RANK[a])[0];
+function spanText(from, to){                       // de una fecha a otra en años, meses y días reales de calendario
+  let y=to.getFullYear()-from.getFullYear(), m=to.getMonth()-from.getMonth(), d=to.getDate()-from.getDate();
+  if (d<0){ m--; d += new Date(to.getFullYear(), to.getMonth(), 0).getDate(); }
+  if (m<0){ y--; m+=12; }
+  const parts=[];
+  if (y) parts.push(`${y} ${y===1?"año":"años"}`);
+  if (m) parts.push(`${m} ${m===1?"mes":"meses"}`);
+  if (d && !y) parts.push(`${d} ${d===1?"día":"días"}`);
+  return parts.join(" y ");
+}
 function ageText(g){
-  const d = daysSince(g.date);
-  if (d < 0) return d === -1 ? "mañana" : `en ${-d} días`;
+  const d = daysSince(g.date), t=new Date(); t.setHours(0,0,0,0);
+  if (d < 0) return d === -1 ? "mañana" : `en ${spanText(t, parseDay(g.date))}`;
   if (d === 0) return "hoy";
-  return d === 1 ? "hace 1 día" : `hace ${d} días`;
+  return `hace ${spanText(parseDay(g.date), t)}`;
 }
 const color = s => ({g:"var(--green)",y:"var(--yellow)",r:"var(--red)"}[s]);
 const stName = s => ({g:"Reciente",y:"Tardando",r:"Atrasado"}[s]);
