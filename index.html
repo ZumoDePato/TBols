@@ -95,6 +95,12 @@
   .fbody{display:none;padding:0 10px 10px;flex-direction:column;gap:8px}
   .folder.open .fbody{display:flex}
   .fbody .gig{box-shadow:none;background:var(--card2);border-radius:20px}
+  .newf{font-size:13px;font-weight:800;color:var(--text);background:var(--card);box-shadow:var(--shadow);border-radius:999px;padding:7px 12px}
+  .fhint{font-size:13px;font-weight:600;color:var(--muted);background:var(--card);border-radius:18px;padding:12px 14px;margin:0 0 10px;line-height:1.4}
+  .fadd{align-self:stretch;background:var(--ink);color:#fff;font-weight:800;font-size:14px;padding:12px;border-radius:16px}
+  .fdel{align-self:center;font-size:12.5px;font-weight:700;color:var(--muted);padding:6px 10px}
+  .fdel.armed{color:var(--red)}
+  .fempty{text-align:center;color:var(--muted);font-weight:600;font-size:13.5px;padding:8px}
   .payall{align-self:stretch;background:var(--card2);color:var(--accent);font-weight:800;font-size:14px;padding:12px;border-radius:16px;border:2px dashed var(--line)}
 
   /* Calendar */
@@ -219,7 +225,8 @@
 
 <div class="views">
 <main id="view-lista">
-  <div class="sec"><span>Por cobrar</span><span class="cnt" id="pendCount"></span></div>
+  <div class="sec"><span>Por cobrar</span><span style="display:flex;gap:8px;align-items:center"><button class="newf" id="newFolderBtn">📁 Nueva carpeta</button><span class="cnt" id="pendCount"></span></span></div>
+  <div class="fhint" id="fhint" hidden>💡 Una <b>carpeta</b> junta varios bolos de la misma categoría (por ejemplo, las fiestas de un pueblo). Créala con “📁 Nueva carpeta” y añade bolos dentro.</div>
   <div class="list" id="pending"></div>
 
   <div class="sec"><span>✅ Pagados</span><button class="toggle" id="toggleDone">Ocultar</button></div>
@@ -272,6 +279,7 @@
   </div>
 
   <label>📁 Carpeta (opcional)</label>
+  <div class="hint" style="margin:-2px 4px 8px">Elige una carpeta de esta categoría o escribe un nombre para crear otra.</div>
   <input id="fFolder" placeholder="Ej: Fiestas de Alcalá 2026">
   <div class="fchips" id="fFolders"></div>
 
@@ -288,6 +296,18 @@
     <button type="button" class="danger" id="delBtn" hidden>Borrar</button>
     <button type="submit" class="primary">Guardar</button>
   </div>
+</form>
+
+<!-- Nueva carpeta -->
+<form class="sheet" id="fsheet" autocomplete="off">
+  <div class="grab"></div>
+  <div class="shead"><h2>Nueva carpeta</h2><button type="button" class="xbtn" data-close aria-label="Cerrar">✕</button></div>
+  <div class="hint" style="margin:0 4px">Junta varios bolos de una categoría (ej: “Fiestas de verano”). Después podrás añadir bolos dentro de la propia carpeta.</div>
+  <label>Nombre de la carpeta</label>
+  <input id="nfName" placeholder="Ej: Fiestas de verano" required>
+  <label>Categoría</label>
+  <div class="cats" id="nfCats"></div>
+  <div class="actions"><button type="submit" class="primary">Crear carpeta</button></div>
 </form>
 
 <!-- Ajustes -->
@@ -344,6 +364,12 @@ let cfg = Object.assign({theme:"billete", y:15, r:45}, load(SKEY, {}));
 let filter = "Todas", showDone = true, editingId = null, formCat = "Banda";
 let calMonth = startOfMonth(new Date()), selDay = isoDay(new Date());
 const openFolders = new Set();
+let folders = load("tbols.folders", []);               // carpetas creadas (aunque estén vacías)
+const FKEY = "tbols.folders";
+let nfCat = "Banda", armedDel = null;
+const fkey = (cat,name) => cat+"|"+name;
+function ensureFolder(cat,name){ if(name && !folders.some(f=>f.cat===cat && f.name===name)){ folders.push({cat,name}); store(FKEY,folders); } }
+function folderNames(cat){ return [...new Set([...folders.filter(f=>f.cat===cat).map(f=>f.name), ...gigs.filter(g=>g.cat===cat&&g.folder).map(g=>g.folder)])]; }
 
 function load(k, d){ try{ return JSON.parse(localStorage.getItem(k)) ?? d; }catch(e){ return d; } }
 function store(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
@@ -421,6 +447,10 @@ function render(){
     if (!seen[k]){ seen[k] = {key:k, cat:g.cat, name:g.folder, items:[]}; blocks.push({folder:seen[k]}); }
     seen[k].items.push(g);
   });
+  // carpetas vacías o ya cobradas del todo
+  folders.filter(f=>filter==="Todas"||f.cat===filter).forEach(f=>{ const k=fkey(f.cat,f.name); if(!seen[k]){ seen[k]={key:k,cat:f.cat,name:f.name,items:[]}; blocks.push({folder:seen[k]}); } });
+  const anyFolder = folders.length || gigs.some(g=>g.folder);
+  $("#fhint").hidden = !!anyFolder;
   $("#pending").innerHTML = blocks.length ? blocks.map(b => b.gig ? card(b.gig) : folderCard(b.folder)).join("") :
     `<div class="empty">${gigs.length ? "Nada pendiente aquí 🎉" : "Añade tu primer bolo con el botón de abajo"}</div>`;
   $("#done").innerHTML = showDone ? (d.length ? d.map(g=>card(g,true)).join("") : `<div class="empty">Todavía no hay bolos pagados</div>`) : "";
@@ -452,21 +482,27 @@ function card(g, showFolder){
 
 function folderCard(f){
   const m = META[f.cat]||META.Otros, sum = f.items.reduce((a,g)=>a+g.amount,0), open = openFolders.has(f.key);
-  const w = worstOf(f.items);
+  const paidN = gigs.filter(g=>g.paid && g.cat===f.cat && g.folder===f.name).length;
+  const n = f.items.length, w = n ? worstOf(f.items) : null;
+  const right = n ? `<div class="money">${eur(sum)} €<span class="chev">›</span></div>
+        <span class="badge" style="margin:0;background:${stBg(w)};color:${stFg(w)}">${stName(w)}</span>`
+    : `<div class="money" style="color:var(--muted)">${paidN?"✓":"—"}<span class="chev">›</span></div>
+        <span class="badge" style="margin:0;background:var(--card2);color:var(--muted)">${paidN?"Cobrada":"Vacía"}</span>`;
   return `<div class="folder ${open?"open":""}">
     <button class="fhead" data-folder="${esc(f.key)}">
       <div class="fic" style="background:${m.bg}">📁<span class="mini">${m.ic}</span></div>
       <div class="info">
         <div class="name">${esc(f.name)}</div>
-        <div class="meta">${f.items.length} bolos · ${f.cat}</div>
-        <div class="stdots">${f.items.map(g=>`<i style="background:${color(status(g))}"></i>`).join("")}</div>
+        <div class="meta">${n} ${n===1?"bolo":"bolos"} por cobrar · ${f.cat}</div>
+        ${n?`<div class="stdots">${f.items.map(g=>`<i style="background:${color(status(g))}"></i>`).join("")}</div>`:""}
       </div>
-      <div class="rcol"><div class="money">${eur(sum)} €<span class="chev">›</span></div>
-        <span class="badge" style="margin:0;background:${stBg(w)};color:${stFg(w)}">${stName(w)}</span></div>
+      <div class="rcol">${right}</div>
     </button>
     <div class="fbody">
-      ${f.items.map(g=>card(g)).join("")}
-      <button class="payall" data-payall="${esc(f.key)}">✓ Marcar toda la carpeta como pagada</button>
+      ${n ? f.items.map(g=>card(g)).join("") : `<div class="fempty">${paidN?"Todos los bolos de esta carpeta están cobrados ✅":"Todavía no hay bolos en esta carpeta"}</div>`}
+      <button class="fadd" data-addto="${esc(f.key)}">+ Añadir bolo a esta carpeta</button>
+      ${n>1?`<button class="payall" data-payall="${esc(f.key)}">✓ Marcar toda la carpeta como pagada</button>`:""}
+      <button class="fdel ${armedDel===f.key?"armed":""}" data-delfolder="${esc(f.key)}">${armedDel===f.key?"Toca otra vez para quitar la carpeta":"🗑 Quitar carpeta (los bolos se conservan)"}</button>
     </div>
   </div>`;
 }
@@ -494,7 +530,7 @@ function renderCal(){
 }
 
 /* ---------- Formulario ---------- */
-function openSheet(g){
+function openSheet(g, preset){
   editingId = g ? g.id : null;
   $("#sheetTitle").textContent = g ? "Editar bolo" : "Nuevo bolo";
   $("#fName").value = g ? g.name : "";
@@ -504,24 +540,24 @@ function openSheet(g){
   $("#fAmt").value = g ? g.amount : "";
   $("#fNotes").value = g ? (g.notes||"") : "";
   $("#fFolder").value = g ? (g.folder||"") : "";
-  formCat = g ? g.cat : (filter!=="Todas"?filter:"Banda");
+  formCat = g ? g.cat : (preset ? preset.cat : (filter!=="Todas"?filter:"Banda"));
+  if (!g && preset) $("#fFolder").value = preset.folder;
   $("#fHint").textContent = `🟢🟡🔴 El color se pone solo: verde hasta ${cfg.y} días tras el bolo, amarillo hasta ${cfg.r} y rojo a partir de ahí (cámbialo en Ajustes).`;
   drawCats();
   $("#delBtn").hidden = !g;
   show("#sheet");
 }
 function show(sel){ $("#scrim").classList.add("on"); $(sel).classList.add("on"); }
-function closeSheets(){ $("#scrim").classList.remove("on"); $("#sheet").classList.remove("on"); $("#settings").classList.remove("on"); document.activeElement && document.activeElement.blur(); }
+function closeSheets(){ $("#scrim").classList.remove("on"); document.querySelectorAll(".sheet").forEach(x=>x.classList.remove("on")); document.activeElement && document.activeElement.blur(); }
 function drawCats(){
   $("#fCats").innerHTML = CATS.map(c=>`<button type="button" class="${c===formCat?"on":""}" data-c="${c}" style="${c===formCat?`background:${META[c].bg};border-color:${META[c].c}`:""}"><i>${META[c].ic}</i>${c}</button>`).join("");
   $("#kindWrap").hidden = formCat !== "Otros";
   drawFolderChips();
 }
 function drawFolderChips(){
-  const cur = $("#fFolder").value.trim();
-  const fs = [...new Set(gigs.filter(g=>g.cat===formCat && g.folder).map(g=>g.folder))];
-  $("#fFolders").innerHTML = fs.length ? fs.map(f=>`<button type="button" class="${f===cur?"on":""}" data-fold="${esc(f)}">📁 ${esc(f)}</button>`).join("")
-    + (cur?`<button type="button" data-fold="">✕ Sin carpeta</button>`:"") : "";
+  const cur = $("#fFolder").value.trim(), fs = folderNames(formCat);
+  $("#fFolders").innerHTML = fs.map(f=>`<button type="button" class="${f===cur?"on":""}" data-fold="${esc(f)}">📁 ${esc(f)}</button>`).join("")
+    + (cur?`<button type="button" data-fold="">✕ Sin carpeta</button>`:"");
 }
 $("#fCats").onclick = e => { const b=e.target.closest("[data-c]"); if(b){ formCat=b.dataset.c; drawCats(); } };
 $("#fFolders").onclick = e => { const b=e.target.closest("[data-fold]"); if(b){ $("#fFolder").value=b.dataset.fold; drawFolderChips(); } };
@@ -534,7 +570,7 @@ $("#sheet").onsubmit = e => {
   if (!data.name || !data.date) return;
   if (editingId){ Object.assign(gigs.find(g=>g.id===editingId), data); toast("Bolo actualizado"); }
   else { gigs.push({ id: Date.now().toString(36)+Math.random().toString(36).slice(2,6), paid:false, ...data }); toast("Bolo añadido"); }
-  if (data.folder) openFolders.add(data.cat+"|"+data.folder);
+  if (data.folder){ ensureFolder(data.cat, data.folder); openFolders.add(fkey(data.cat,data.folder)); }
   closeSheets(); save();
 };
 $("#delBtn").onclick = () => {
@@ -552,6 +588,18 @@ document.querySelectorAll(".sheet").forEach(sh=>{
   g.addEventListener("touchend",e=>{ if(y0===null) return; const dy=e.changedTouches[0].clientY-y0; y0=null; sh.style.transition=""; sh.style.transform=""; if(dy>70) closeSheets(); });
 });
 $("#addBtn").onclick = () => openSheet(null);
+
+/* ---------- Nueva carpeta ---------- */
+function drawNfCats(){ $("#nfCats").innerHTML = CATS.map(c=>`<button type="button" class="${c===nfCat?"on":""}" data-c="${c}" style="${c===nfCat?`background:${META[c].bg};border-color:${META[c].c}`:""}"><i>${META[c].ic}</i>${c}</button>`).join(""); }
+$("#nfCats").onclick = e => { const b=e.target.closest("[data-c]"); if(b){ nfCat=b.dataset.c; drawNfCats(); } };
+$("#newFolderBtn").onclick = () => { nfCat = filter!=="Todas"?filter:"Banda"; $("#nfName").value=""; drawNfCats(); show("#fsheet"); setTimeout(()=>$("#nfName").focus(),250); };
+$("#fsheet").onsubmit = e => {
+  e.preventDefault();
+  const name = $("#nfName").value.trim(); if(!name) return;
+  if (folderNames(nfCat).includes(name)){ toast("Esa carpeta ya existe"); return; }
+  ensureFolder(nfCat, name); openFolders.add(fkey(nfCat,name)); if(filter!=="Todas") filter=nfCat;
+  closeSheets(); render(); toast(`📁 Carpeta “${name}” creada`);
+};
 
 /* ---------- Ajustes ---------- */
 function drawSettings(){
@@ -582,7 +630,7 @@ $("#rIn").addEventListener("change", e => setDays("r", e.target.value));
 
 /* ---------- Clicks generales ---------- */
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-pay],[data-undo],[data-payall],[data-folder],[data-f],[data-day],[data-tab],.gig");
+  const t = e.target.closest("[data-pay],[data-undo],[data-payall],[data-addto],[data-delfolder],[data-folder],[data-f],[data-day],[data-tab],.gig");
   if (!t || t.closest(".sheet")) return;
   if (t.dataset.pay){ const g=gigs.find(x=>x.id===t.dataset.pay); t.classList.add("on","pop");
     setTimeout(()=>{ g.paid=true; g.paidAt=isoDay(new Date()); save(); toast(`💸 ${eur(g.amount)} € cobrados`); }, 320); return; }
@@ -590,7 +638,13 @@ document.addEventListener("click", e => {
   if (t.dataset.payall){
     const list = gigs.filter(g=>!g.paid && g.cat+"|"+g.folder===t.dataset.payall), sum = list.reduce((a,g)=>a+g.amount,0);
     list.forEach(g=>{ g.paid=true; g.paidAt=isoDay(new Date()); }); save(); toast(`💸 ${eur(sum)} € cobrados de la carpeta`); return; }
-  if (t.dataset.folder){ const k=t.dataset.folder; openFolders.has(k)?openFolders.delete(k):openFolders.add(k); render(); return; }
+  if (t.dataset.addto){ const k=t.dataset.addto, i=k.indexOf("|"); openSheet(null,{cat:k.slice(0,i), folder:k.slice(i+1)}); return; }
+  if (t.dataset.delfolder){
+    const k=t.dataset.delfolder, i=k.indexOf("|"), cat=k.slice(0,i), name=k.slice(i+1);
+    if (armedDel!==k){ armedDel=k; render(); return; }
+    gigs.forEach(g=>{ if(g.cat===cat && g.folder===name) g.folder=""; });
+    folders = folders.filter(f=>!(f.cat===cat && f.name===name)); store(FKEY,folders); openFolders.delete(k); armedDel=null; save(); toast("Carpeta quitada"); return; }
+  if (t.dataset.folder){ armedDel=null; const k=t.dataset.folder; openFolders.has(k)?openFolders.delete(k):openFolders.add(k); render(); return; }
   if (t.dataset.f){ filter=t.dataset.f; render(); return; }
   if (t.dataset.day){ selDay=t.dataset.day; renderCal(); return; }
   if (t.dataset.tab){
@@ -605,14 +659,14 @@ $("#nextM").onclick = () => { calMonth=new Date(calMonth.getFullYear(), calMonth
 /* ---------- Copia ---------- */
 $("#exportBtn").onclick = () => {
   const a=document.createElement("a");
-  a.href=URL.createObjectURL(new Blob([JSON.stringify({gigs, cfg},null,2)],{type:"application/json"}));
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({gigs, cfg, folders},null,2)],{type:"application/json"}));
   a.download=`tbols-${isoDay(new Date())}.json`; a.click();
 };
 $("#importBtn").onclick = () => $("#importFile").click();
 $("#importFile").onchange = async e => {
   const f=e.target.files[0]; if(!f) return;
   try{ const d=JSON.parse(await f.text()); const arr = Array.isArray(d) ? d : d.gigs;
-    if(Array.isArray(arr)){ gigs=arr; if(d.cfg) cfg=Object.assign(cfg,d.cfg); store(SKEY,cfg); applyTheme(); save(); drawSettings(); toast(`${arr.length} bolos importados`); } }
+    if(Array.isArray(arr)){ gigs=arr; if(d.cfg) cfg=Object.assign(cfg,d.cfg); if(Array.isArray(d.folders)){ folders=d.folders; store(FKEY,folders); } store(SKEY,cfg); applyTheme(); save(); drawSettings(); toast(`${arr.length} bolos importados`); } }
   catch(err){ toast("Archivo no válido"); }
   e.target.value="";
 };
