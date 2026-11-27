@@ -158,6 +158,9 @@
   .thr .line{display:flex;align-items:center;gap:10px;font-weight:700;font-size:14.5px;padding:6px 0}
   .thr .line .dot{width:14px;height:14px;box-shadow:none}
   .thr .line span{flex:1}
+  .dayin{display:flex;align-items:center;gap:8px}
+  .dayin input{width:76px;text-align:center;background:#fff;padding:9px 6px;border-radius:14px;font-size:17px;font-weight:800}
+  .dayin em{font-style:normal;font-weight:700;color:var(--muted);font-size:14px}
   .step{display:flex;align-items:center;gap:6px}
   .step button{width:34px;height:34px;border-radius:50%;background:#fff;font-size:18px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,.08)}
   .step b{min-width:58px;text-align:center;font-variant-numeric:tabular-nums}
@@ -300,9 +303,9 @@
     <div class="trk" id="trk"></div>
     <div class="line"><i class="dot g"></i><span>Verde</span><b id="gTxt" style="color:var(--muted);font-size:13.5px"></b></div>
     <div class="line"><i class="dot y"></i><span>Amarillo desde</span>
-      <div class="step"><button data-step="y,-1">−</button><b id="yVal"></b><button data-step="y,1">+</button></div></div>
+      <div class="dayin"><input type="number" id="yIn" inputmode="numeric" min="1" max="365"><em>días</em></div></div>
     <div class="line"><i class="dot r"></i><span>Rojo desde</span>
-      <div class="step"><button data-step="r,-1">−</button><b id="rVal"></b><button data-step="r,1">+</button></div></div>
+      <div class="dayin"><input type="number" id="rIn" inputmode="numeric" min="1" max="365"><em>días</em></div></div>
   </div>
   <div class="hint">Días contados desde el día del bolo.</div>
 
@@ -554,7 +557,8 @@ $("#addBtn").onclick = () => openSheet(null);
 function drawSettings(){
   $("#themes").innerHTML = Object.entries(THEMES).map(([k,t])=>
     `<button class="th ${k===cfg.theme?"on":""}" data-theme="${k}"><span class="sw" style="background:${t.hero};--sa:${t.accent}"></span>${t.name}</button>`).join("");
-  $("#yVal").textContent = `${cfg.y} días`; $("#rVal").textContent = `${cfg.r} días`;
+  if (document.activeElement !== $("#yIn")) $("#yIn").value = cfg.y;
+  if (document.activeElement !== $("#rIn")) $("#rIn").value = cfg.r;
   $("#gTxt").textContent = `0 – ${cfg.y-1} días`;
   const max = Math.max(cfg.r*1.35, cfg.r+10);
   $("#trk").innerHTML = `<i style="width:${cfg.y/max*100}%;background:var(--green)"></i><i style="width:${(cfg.r-cfg.y)/max*100}%;background:var(--yellow)"></i><i style="flex:1;background:var(--red)"></i>`;
@@ -563,13 +567,18 @@ $("#setBtn").onclick = () => { drawSettings(); show("#settings"); };
 $("#setDone").onclick = closeSheets;
 $("#settings").onclick = e => {
   const th = e.target.closest("[data-theme]"); if (th){ cfg.theme = th.dataset.theme; saveCfg(); return; }
-  const st = e.target.closest("[data-step]"); if (!st) return;
-  const [k, dir] = st.dataset.step.split(","), big = cfg[k] >= 30 ? 5 : 1;
-  cfg[k] = Math.max(1, Math.min(365, cfg[k] + Number(dir)*big));
-  if (k==="y" && cfg.y >= cfg.r) cfg.r = cfg.y + 1;
-  if (k==="r" && cfg.r <= cfg.y) cfg.y = Math.max(1, cfg.r - 1);
-  saveCfg();
 };
+function setDays(k, raw){
+  let v = Math.round(Number(String(raw).replace(",", ".")));
+  if (!isFinite(v) || v < 1) v = 1; if (v > 365) v = 365;
+  cfg[k] = v;
+  if (k==="y" && cfg.y >= cfg.r) cfg.r = Math.min(365, cfg.y + 1);
+  if (k==="r" && cfg.r <= cfg.y) cfg.y = Math.max(1, cfg.r - 1);
+  saveCfg(); $("#yIn").value = cfg.y; $("#rIn").value = cfg.r;
+}
+$("#yIn").addEventListener("change", e => setDays("y", e.target.value));
+$("#rIn").addEventListener("change", e => setDays("r", e.target.value));
+[$("#yIn"), $("#rIn")].forEach(i => i.addEventListener("keydown", e => { if (e.key==="Enter"){ e.preventDefault(); i.blur(); } }));
 
 /* ---------- Clicks generales ---------- */
 document.addEventListener("click", e => {
