@@ -103,6 +103,8 @@
   .newf{font-size:13px;font-weight:800;color:var(--text);background:var(--card);box-shadow:var(--shadow);border-radius:999px;padding:7px 12px}
   .fhint{font-size:13px;font-weight:600;color:var(--muted);background:var(--card);border-radius:18px;padding:12px 14px;margin:0 0 10px;line-height:1.4}
   .fadd{align-self:stretch;background:var(--ink);color:#fff;font-weight:800;font-size:14px;padding:12px;border-radius:16px}
+  .frow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+  .fedit{font-size:12.5px;font-weight:800;color:var(--text);background:var(--card);padding:8px 14px;border-radius:999px}
   .fdel{align-self:center;font-size:12.5px;font-weight:700;color:var(--muted);padding:6px 10px}
   .fdel.armed{color:var(--red)}
   .fempty{text-align:center;color:var(--muted);font-weight:600;font-size:13.5px;padding:8px}
@@ -355,13 +357,14 @@
 <!-- Nueva carpeta -->
 <form class="sheet" id="fsheet" autocomplete="off">
   <div class="grab"></div>
-  <div class="shead"><h2>Nueva carpeta</h2><button type="button" class="xbtn" data-close aria-label="Cerrar">✕</button></div>
+  <div class="shead"><h2 id="fsTitle">Nueva carpeta</h2><button type="button" class="xbtn" data-close aria-label="Cerrar">✕</button></div>
   <div class="hint" style="margin:0 4px">Junta varios bolos de una categoría (ej: “Fiestas de verano”). Después podrás añadir bolos dentro de la propia carpeta.</div>
   <label>Nombre de la carpeta</label>
   <input id="nfName" placeholder="Ej: Fiestas de verano" required>
   <label>Categoría</label>
   <div class="cats" id="nfCats"></div>
-  <div class="actions"><button type="submit" class="primary">Crear carpeta</button></div>
+  <div class="hint" id="fsHint" hidden style="margin-top:10px">Si cambias la categoría, todos los bolos de la carpeta pasarán a esa categoría.</div>
+  <div class="actions"><button type="submit" class="primary" id="fsBtn">Crear carpeta</button></div>
 </form>
 
 <!-- Ajustes -->
@@ -591,7 +594,10 @@ function folderCard(f){
       ${n ? f.items.map(g=>card(g)).join("") : `<div class="fempty">${paidN?"Todos los bolos de esta carpeta están cobrados ✅":"Todavía no hay bolos en esta carpeta"}</div>`}
       <button class="fadd" data-addto="${esc(f.key)}">+ Añadir bolo a esta carpeta</button>
       ${n>1?`<button class="payall" data-payall="${esc(f.key)}">✓ Marcar toda la carpeta como pagada</button>`:""}
-      <button class="fdel" data-delfolder="${esc(f.key)}">🗑 Quitar carpeta (los bolos se conservan)</button>
+      <div class="frow">
+        <button class="fedit" data-editfolder="${esc(f.key)}">✏️ Editar carpeta</button>
+        <button class="fdel" data-delfolder="${esc(f.key)}">🗑 Quitar carpeta</button>
+      </div>
     </div>
   </div>`;
 }
@@ -709,13 +715,30 @@ $("#addBtn").onclick = () => openSheet(null);
 /* ---------- Nueva carpeta ---------- */
 function drawNfCats(){ $("#nfCats").innerHTML = CATS.map(c=>`<button type="button" class="${c===nfCat?"on":""}" data-c="${c}" style="${c===nfCat?`background:${META[c].bg};border-color:${META[c].c}`:""}"><i>${META[c].ic}</i>${c}</button>`).join(""); }
 $("#nfCats").onclick = e => { const b=e.target.closest("[data-c]"); if(b){ nfCat=b.dataset.c; drawNfCats(); } };
-$("#newFolderBtn").onclick = () => { nfCat = filter!=="Todas"?filter:"Banda"; $("#nfName").value=""; drawNfCats(); show("#fsheet"); setTimeout(()=>$("#nfName").focus(),250); };
+let editingFolder = null;
+function openFolderSheet(f){
+  editingFolder = f || null;
+  $("#fsTitle").textContent = f ? "Editar carpeta" : "Nueva carpeta";
+  $("#fsBtn").textContent = f ? "Guardar cambios" : "Crear carpeta";
+  $("#fsHint").hidden = !f;
+  nfCat = f ? f.cat : (filter!=="Todas"?filter:"Banda");
+  $("#nfName").value = f ? f.name : "";
+  drawNfCats(); show("#fsheet"); if(!f) setTimeout(()=>$("#nfName").focus(),250);
+}
+$("#newFolderBtn").onclick = () => openFolderSheet(null);
 $("#fsheet").onsubmit = e => {
   e.preventDefault();
   const name = $("#nfName").value.trim(); if(!name) return;
-  if (folderNames(nfCat).includes(name)){ toast("Esa carpeta ya existe"); return; }
+  const old = editingFolder;
+  if (old && old.cat===nfCat && old.name===name){ closeSheets(); return; }            // sin cambios
+  if (folderNames(nfCat).includes(name)){ toast("Ya existe una carpeta así en esa categoría"); return; }
+  if (old){
+    gigs.forEach(g=>{ if(g.cat===old.cat && g.folder===old.name){ g.folder=name; g.cat=nfCat; if(nfCat!=="Otros") g.kind=""; } });
+    folders = folders.filter(f=>!(f.cat===old.cat && f.name===old.name)); store(FKEY,folders);
+    openFolders.delete(fkey(old.cat,old.name));
+  }
   ensureFolder(nfCat, name); openFolders.add(fkey(nfCat,name)); flashFolder=fkey(nfCat,name); if(filter!=="Todas") filter=nfCat;
-  closeSheets(); render(); toast(`📁 Carpeta “${name}” creada`);
+  closeSheets(); save(); toast(old ? `✏️ Carpeta actualizada` : `📁 Carpeta “${name}” creada`);
 };
 
 /* ---------- Ajustes ---------- */
@@ -747,7 +770,7 @@ $("#rIn").addEventListener("change", e => setDays("r", e.target.value));
 
 /* ---------- Clicks generales ---------- */
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-pay],[data-undo],[data-payall],[data-addto],[data-delfolder],[data-folder],[data-f],[data-day],[data-tab],.gig");
+  const t = e.target.closest("[data-pay],[data-undo],[data-payall],[data-addto],[data-editfolder],[data-delfolder],[data-folder],[data-f],[data-day],[data-tab],.gig");
   if (!t || t.closest(".sheet")) return;
   if (t.dataset.pay){ const g=gigs.find(x=>x.id===t.dataset.pay), row=t.closest(".gig"), r=t.getBoundingClientRect();
     t.classList.add("on","pop"); burst(r.left+r.width/2, r.top+r.height/2);
@@ -759,6 +782,7 @@ document.addEventListener("click", e => {
     const r=t.getBoundingClientRect(); burst(r.left+r.width/2, r.top);
     list.forEach(g=>{ g.paid=true; g.paidAt=isoDay(new Date()); }); save(); toast(`💸 ${eur(sum)} € cobrados de la carpeta`); return; }
   if (t.dataset.addto){ const k=t.dataset.addto, i=k.indexOf("|"); openSheet(null,{cat:k.slice(0,i), folder:k.slice(i+1)}); return; }
+  if (t.dataset.editfolder){ const k=t.dataset.editfolder, i=k.indexOf("|"); openFolderSheet({cat:k.slice(0,i), name:k.slice(i+1)}); return; }
   if (t.dataset.delfolder){
     const k=t.dataset.delfolder, i=k.indexOf("|"), cat=k.slice(0,i), name=k.slice(i+1);
     const n = gigs.filter(g=>g.cat===cat && g.folder===name).length;
