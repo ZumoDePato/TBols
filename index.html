@@ -249,9 +249,12 @@
   <div class="grab"></div>
   <div class="shead"><h2 id="sheetTitle">Nuevo bolo</h2><button type="button" class="xbtn" data-close aria-label="Cerrar">✕</button></div>
 
+  <label>Nombre del bolo</label>
+  <input id="fName" placeholder="Ej: Procesión Semana Santa" required>
+
   <label>Agrupación</label>
-  <input id="fName" placeholder="Ej: Banda de Alcalá" required list="names">
-  <datalist id="names"></datalist>
+  <input id="fGroup" placeholder="Ej: Banda de Alcalá" list="groups">
+  <datalist id="groups"></datalist>
 
   <label>Categoría</label>
   <div class="cats" id="fCats"></div>
@@ -404,7 +407,7 @@ function render(){
     `<div class="empty">${gigs.length ? "Nada pendiente aquí 🎉" : "Añade tu primer bolo con el botón de abajo"}</div>`;
   $("#done").innerHTML = showDone ? (d.length ? d.map(g=>card(g,true)).join("") : `<div class="empty">Todavía no hay bolos pagados</div>`) : "";
   $("#toggleDone").textContent = showDone ? `Ocultar (${d.length})` : `Mostrar (${d.length})`;
-  $("#names").innerHTML = [...new Set(gigs.map(g=>g.name))].map(n=>`<option value="${esc(n)}">`).join("");
+  $("#groups").innerHTML = [...new Set(gigs.map(g=>g.group).filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join("");
   renderCal();
 }
 
@@ -414,6 +417,7 @@ function card(g, showFolder){
     <div class="av" style="background:${m.bg}">${m.ic}${g.paid?"":`<i class="st" style="background:${color(s)}"></i>`}</div>
     <div class="info">
       <div class="name">${esc(g.name)}</div>
+      ${g.group?`<div class="meta">👥 ${esc(g.group)}</div>`:""}
       <div class="meta">📅 ${fmtDate(g.date)}${g.paid&&g.paidAt?` · cobrado ${fmtDate(g.paidAt)}`:""}</div>
       ${showFolder&&g.folder?`<div class="meta">📁 ${esc(g.folder)}</div>`:""}
       ${g.notes?`<div class="meta n">${esc(g.notes)}</div>`:""}
@@ -474,6 +478,7 @@ function openSheet(g){
   editingId = g ? g.id : null;
   $("#sheetTitle").textContent = g ? "Editar bolo" : "Nuevo bolo";
   $("#fName").value = g ? g.name : "";
+  $("#fGroup").value = g ? (g.group||"") : "";
   $("#fDate").value = g ? g.date : ($("#view-cal").hidden ? isoDay(new Date()) : selDay);
   $("#fAmt").value = g ? g.amount : "";
   $("#fNotes").value = g ? (g.notes||"") : "";
@@ -501,7 +506,7 @@ $("#fFolders").onclick = e => { const b=e.target.closest("[data-fold]"); if(b){ 
 $("#fFolder").oninput = drawFolderChips;
 $("#sheet").onsubmit = e => {
   e.preventDefault();
-  const data = { name: $("#fName").value.trim(), cat: formCat, date: $("#fDate").value,
+  const data = { name: $("#fName").value.trim(), group: $("#fGroup").value.trim(), cat: formCat, date: $("#fDate").value,
                  amount: Math.max(0, parseFloat(String($("#fAmt").value).replace(",", ".")) || 0),
                  folder: $("#fFolder").value.trim(), notes: $("#fNotes").value.trim() };
   if (!data.name || !data.date) return;
