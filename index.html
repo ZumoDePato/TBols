@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Tbols">
@@ -22,6 +22,9 @@
     --radius:24px; --shadow:0 6px 20px rgba(20,30,25,.07);
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;overscroll-behavior-y:none}
+  body{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+  input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
   html,body{margin:0;background:var(--bg);color:var(--text);transition:background .3s;
     font-family:"SF Pro Rounded",ui-rounded,-apple-system,BlinkMacSystemFont,"Nunito","Segoe UI",Roboto,sans-serif}
   body{padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 110px);max-width:640px;margin:0 auto}
@@ -440,7 +443,11 @@ function folderNames(cat){ return [...new Set([...folders.filter(f=>f.cat===cat)
 function load(k, d){ try{ return JSON.parse(localStorage.getItem(k)) ?? d; }catch(e){ return d; } }
 function store(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 function save(){ store(KEY, gigs); render(); }
-function saveCfg(){ store(SKEY, cfg); document.body.classList.add("boot"); applyTheme(); render(); setTimeout(()=>document.body.classList.remove("boot"),1100); drawSettings(); }
+function saveCfg(){ store(SKEY, cfg); // sin zoom: iOS ignora user-scalable, así que se bloquea también el pellizco y el doble toque
+["gesturestart","gesturechange","gestureend"].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
+let lastTap=0; document.addEventListener("touchend",e=>{ const n=Date.now(); if(n-lastTap<350 && !e.target.closest("input,textarea")) e.preventDefault(); lastTap=n; },{passive:false});
+document.addEventListener("touchmove",e=>{ if(e.touches.length>1) e.preventDefault(); },{passive:false});
+document.body.classList.add("boot"); applyTheme(); render(); setTimeout(()=>document.body.classList.remove("boot"),1100); drawSettings(); }
 
 const $ = s => document.querySelector(s);
 const eur = n => n.toLocaleString("es-ES",{minimumFractionDigits: n%1?2:0, maximumFractionDigits:2});
