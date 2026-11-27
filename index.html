@@ -106,6 +106,17 @@
   .newf{font-size:13px;font-weight:800;color:var(--text);background:var(--card);box-shadow:var(--shadow);border-radius:999px;padding:7px 12px}
   .fhint{font-size:13px;font-weight:600;color:var(--muted);background:var(--card);border-radius:18px;padding:12px 14px;margin:0 0 10px;line-height:1.4}
   .fadd{align-self:stretch;background:var(--ink);color:#fff;font-weight:800;font-size:14px;padding:12px;border-radius:16px}
+  .bk{background:var(--card2);border-radius:20px;padding:14px}
+  .bkrow{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;font-weight:600;padding:5px 0;align-items:center}
+  .bkrow b{font-weight:800;text-align:right}
+  .snaps{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+  .snap{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff;border-radius:14px;padding:8px 8px 8px 12px;font-size:13px;font-weight:700}
+  .snap small{color:var(--muted);font-weight:600;display:block}
+  .snap button{background:var(--card2);border-radius:999px;padding:7px 12px;font-size:12.5px;font-weight:800}
+  .bkbanner{display:flex;align-items:center;gap:8px;background:#fff7e0;color:#7a5a00;border-radius:18px;padding:10px 10px 10px 14px;margin:0 0 10px;font-size:13px;font-weight:700;line-height:1.3}
+  .bkbanner span{flex:1}
+  .bkbanner button{background:#ffe6a0;border-radius:999px;padding:7px 12px;font-weight:800;font-size:12.5px}
+  .bkbanner #bkX{background:none;padding:7px 9px;color:#a38220}
   .frow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
   .fedit{font-size:12.5px;font-weight:800;color:var(--text);background:var(--card);padding:8px 14px;border-radius:999px}
   .fdel{align-self:center;font-size:12.5px;font-weight:700;color:var(--muted);padding:6px 10px}
@@ -284,6 +295,7 @@
 
 <div class="views">
 <main id="view-lista">
+  <div class="bkbanner" id="bkBanner" hidden><span id="bkTxt"></span><button id="bkNow">Exportar</button><button id="bkX" aria-label="Ahora no">✕</button></div>
   <div class="sec"><span>Por cobrar</span><span style="display:flex;gap:8px;align-items:center"><button class="newf" id="newFolderBtn">📁 Nueva carpeta</button><span class="cnt" id="pendCount"></span></span></div>
   <div class="fhint" id="fhint" hidden>💡 Una <b>carpeta</b> junta varios bolos de la misma categoría (por ejemplo, las fiestas de un pueblo). Créala con “📁 Nueva carpeta” y añade bolos dentro.</div>
   <div class="list" id="pending"></div>
@@ -389,11 +401,17 @@
   </div>
   <div class="hint">Días contados desde el día del bolo.</div>
 
-  <label>Copia de seguridad</label>
-  <div class="more" style="justify-content:flex-start;margin-top:0">
-    <button id="exportBtn">⬇️ Exportar</button>
-    <button id="importBtn">⬆️ Importar</button>
-    <input type="file" id="importFile" accept="application/json" hidden>
+  <label>💾 Tus datos y copias de seguridad</label>
+  <div class="bk">
+    <div class="bkrow"><span>🛡️ Copia automática en este móvil</span><b id="autoInfo">—</b></div>
+    <div class="bkrow"><span>📤 Última copia que exportaste</span><b id="expInfo">—</b></div>
+    <div class="more" style="justify-content:flex-start;margin:12px 0 0">
+      <button id="exportBtn">⬇️ Exportar / guardar en Archivos</button>
+      <button id="importBtn">⬆️ Importar</button>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+    </div>
+    <div class="snaps" id="snaps"></div>
+    <div class="hint" style="margin:10px 0 0">Los datos se guardan en este móvil. Actualizar la app <b>no</b> los borra, pero sí se pierden si quitas el icono de la pantalla de inicio o limpias los datos de Safari. Exporta una copia de vez en cuando y guárdala en Archivos / iCloud.</div>
   </div>
 
   <div class="actions"><button type="button" class="primary" id="setDone">Hecho</button></div>
@@ -428,7 +446,7 @@ const THEMES = {
 };
 const KEY = "bolos.v1", SKEY = "tbols.settings";
 
-let gigs = load(KEY, []);
+let gigs = load(KEY, []).filter(g=>g && g.id && g.date).map(g=>({paid:false, amount:0, ...g}));   // tolera datos de versiones anteriores
 let cfg = Object.assign({theme:"billete", y:15, r:45}, load(SKEY, {}));
 let filter = "Todas", showDone = true, editingId = null, formCat = "Banda";
 let calMonth = startOfMonth(new Date()), selDay = isoDay(new Date());
@@ -442,12 +460,8 @@ function folderNames(cat){ return [...new Set([...folders.filter(f=>f.cat===cat)
 
 function load(k, d){ try{ return JSON.parse(localStorage.getItem(k)) ?? d; }catch(e){ return d; } }
 function store(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
-function save(){ store(KEY, gigs); render(); }
-function saveCfg(){ store(SKEY, cfg); // sin zoom: iOS ignora user-scalable, así que se bloquea también el pellizco y el doble toque
-["gesturestart","gesturechange","gestureend"].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
-let lastTap=0; document.addEventListener("touchend",e=>{ const n=Date.now(); if(n-lastTap<350 && !e.target.closest("input,textarea")) e.preventDefault(); lastTap=n; },{passive:false});
-document.addEventListener("touchmove",e=>{ if(e.touches.length>1) e.preventDefault(); },{passive:false});
-document.body.classList.add("boot"); applyTheme(); render(); setTimeout(()=>document.body.classList.remove("boot"),1100); drawSettings(); }
+function save(){ store(KEY, gigs); render(); snapshot(); }
+function saveCfg(){ store(SKEY, cfg); applyTheme(); render(); drawSettings(); snapshot(); }
 
 const $ = s => document.querySelector(s);
 const eur = n => n.toLocaleString("es-ES",{minimumFractionDigits: n%1?2:0, maximumFractionDigits:2});
@@ -496,6 +510,68 @@ function confirmDlg({icon="🗑️", title, text, yes="Sí, borrar"}){
     $("#dlgYes").onclick=()=>done(true); $("#dlgNo").onclick=()=>done(false);
     sc.onclick=e=>{ if(e.target===sc) done(false); };
   });
+}
+/* ---------- Copia automática (IndexedDB) y copias exportadas ---------- */
+const IDB = {
+  open(){ return new Promise((res,rej)=>{ if(!window.indexedDB) return rej(new Error("sin IDB")); const r=indexedDB.open("tbols",1);
+    r.onupgradeneeded=()=>r.result.createObjectStore("kv"); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); },
+  async run(mode, fn){ const db=await this.open(); return new Promise((res,rej)=>{ const tx=db.transaction("kv",mode), st=tx.objectStore("kv"), q=fn(st);
+    tx.oncomplete=()=>{ res(q&&q.result); db.close(); }; tx.onerror=()=>{ rej(tx.error); db.close(); }; }); },
+  get(k){ return this.run("readonly", st=>st.get(k)); },
+  set(k,v){ return this.run("readwrite", st=>st.put(v,k)); },
+  del(k){ return this.run("readwrite", st=>st.delete(k)); },
+  keys(){ return this.run("readonly", st=>st.getAllKeys()); },
+};
+let snapT=null;
+function snapshot(){
+  clearTimeout(snapT);
+  snapT=setTimeout(async()=>{
+    try{
+      if(!gigs.length) return;                                   // nunca machacar la copia con datos vacíos
+      const data={gigs,cfg,folders,ts:Date.now()};
+      await IDB.set("latest",data); await IDB.set("snap-"+isoDay(new Date()),data);
+      const ks=(await IDB.keys()).filter(k=>String(k).startsWith("snap-")).sort(); while(ks.length>7) await IDB.del(ks.shift());
+      refreshBackupInfo();
+    }catch(e){}
+  },500);
+}
+function applyData(d, msg){
+  const arr = Array.isArray(d) ? d : d.gigs;
+  if(!Array.isArray(arr)) throw new Error("formato");
+  gigs = arr.filter(g=>g && g.id && g.date).map(g=>({paid:false, amount:0, ...g}));
+  if(d.cfg) cfg=Object.assign(cfg,d.cfg);
+  if(Array.isArray(d.folders)) folders=d.folders;
+  store(SKEY,cfg); store(FKEY,folders); applyTheme(); save(); drawSettings(); refreshBackupInfo(); if(msg) toast(msg);
+}
+const fmtShort = ts => new Date(ts).toLocaleDateString("es-ES",{day:"numeric",month:"short"});
+async function refreshBackupInfo(){
+  const le=load("tbols.lastExport",null);
+  $("#expInfo").textContent = le ? fmtShort(le) : "Nunca";
+  try{
+    const lat=await IDB.get("latest"); $("#autoInfo").textContent = lat ? `${fmtShort(lat.ts)} · ${lat.gigs.length} bolos` : "Aún sin datos";
+    const all=await IDB.keys(), ks=[...(all.includes("before-change")?["before-change"]:[]), ...all.filter(k=>String(k).startsWith("snap-")).sort().reverse()];
+    const items=await Promise.all(ks.map(async k=>({k, d:await IDB.get(k)})));
+    $("#snaps").innerHTML = items.length ? `<label style="margin:6px 2px 2px">Restaurar una copia automática</label>` + items.map(({k,d})=>
+      `<div class="snap"><div>${k==="before-change"?`↩️ Justo antes del último cambio`:fmtShort(parseDay(k.slice(5)))}<small>${d.gigs.length} ${d.gigs.length===1?"bolo":"bolos"}${k==="before-change"?" · "+fmtShort(d.ts):""}</small></div><button data-restore="${k}">Restaurar</button></div>`).join("") : "";
+  }catch(e){ $("#autoInfo").textContent="No disponible"; $("#snaps").innerHTML=""; }
+  updateBanner();
+}
+function updateBanner(){
+  const last = load("tbols.lastExport", null) ?? load("tbols.since", Date.now());
+  const days = Math.floor((Date.now()-last)/86400000), snooze = load("tbols.bkSnooze",0);
+  const show = gigs.length>=3 && days>=7 && Date.now()>snooze;
+  $("#bkBanner").hidden = !show;
+  if(show) $("#bkTxt").textContent = `💾 Hace ${days} días que no exportas una copia de tus bolos.`;
+}
+async function keepBefore(){ try{ if(gigs.length) await IDB.set("before-change",{gigs,cfg,folders,ts:Date.now()}); }catch(_){} }   // para poder deshacer una importación/restauración
+async function exportData(){
+  const json=JSON.stringify({v:2,gigs,cfg,folders},null,2), name=`tbols-${isoDay(new Date())}.json`;
+  const file=new File([json],name,{type:"application/json"});
+  try{
+    if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:"Copia de Tbols"}); store("tbols.lastExport",Date.now()); refreshBackupInfo(); toast("💾 Copia guardada"); return; }
+  }catch(e){ if(e && e.name==="AbortError") return; }
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([json],{type:"application/json"})); a.download=name; a.click();
+  store("tbols.lastExport",Date.now()); refreshBackupInfo(); toast("💾 Copia descargada");
 }
 function applyTheme(){
   const t = THEMES[cfg.theme] || THEMES.billete, r = document.documentElement.style;
@@ -758,7 +834,7 @@ function drawSettings(){
   const max = Math.max(cfg.r*1.35, cfg.r+10);
   $("#trk").innerHTML = `<i style="width:${cfg.y/max*100}%;background:var(--green)"></i><i style="width:${(cfg.r-cfg.y)/max*100}%;background:var(--yellow)"></i><i style="flex:1;background:var(--red)"></i>`;
 }
-$("#setBtn").onclick = () => { drawSettings(); show("#settings"); };
+$("#setBtn").onclick = () => { drawSettings(); refreshBackupInfo(); show("#settings"); };
 $("#setDone").onclick = closeSheets;
 $("#settings").onclick = e => {
   const th = e.target.closest("[data-theme]"); if (th){ cfg.theme = th.dataset.theme; saveCfg(); return; }
@@ -812,23 +888,42 @@ $("#prevM").onclick = () => { calMonth=new Date(calMonth.getFullYear(), calMonth
 $("#nextM").onclick = () => { calMonth=new Date(calMonth.getFullYear(), calMonth.getMonth()+1, 1); renderCal(); fadeGrid(); };
 
 /* ---------- Copia ---------- */
-$("#exportBtn").onclick = () => {
-  const a=document.createElement("a");
-  a.href=URL.createObjectURL(new Blob([JSON.stringify({gigs, cfg, folders},null,2)],{type:"application/json"}));
-  a.download=`tbols-${isoDay(new Date())}.json`; a.click();
-};
+$("#exportBtn").onclick = exportData;
+$("#bkNow").onclick = exportData;
+$("#bkX").onclick = () => { store("tbols.bkSnooze", Date.now()+3*86400000); updateBanner(); };
 $("#importBtn").onclick = () => $("#importFile").click();
 $("#importFile").onchange = async e => {
-  const f=e.target.files[0]; if(!f) return;
-  try{ const d=JSON.parse(await f.text()); const arr = Array.isArray(d) ? d : d.gigs;
-    if(Array.isArray(arr)){ gigs=arr; if(d.cfg) cfg=Object.assign(cfg,d.cfg); if(Array.isArray(d.folders)){ folders=d.folders; store(FKEY,folders); } store(SKEY,cfg); applyTheme(); save(); drawSettings(); toast(`${arr.length} bolos importados`); } }
-  catch(err){ toast("Archivo no válido"); }
-  e.target.value="";
+  const f=e.target.files[0]; e.target.value=""; if(!f) return;
+  let d; try{ d=JSON.parse(await f.text()); if(!(Array.isArray(d)||Array.isArray(d.gigs))) throw 0; }catch(err){ toast("Archivo no válido"); return; }
+  const n=(Array.isArray(d)?d:d.gigs).length;
+  const ok=await confirmDlg({icon:"⬆️", title:"¿Importar esta copia?", text:`Se sustituirán tus ${gigs.length} bolos actuales por los ${n} de la copia. Antes se guarda una copia de lo actual por si quieres volver atrás.`, yes:"Sí, importar"});
+  if(!ok) return;
+  await keepBefore();
+  applyData(d, `${n} bolos importados`);
+};
+$("#snaps").onclick = async e => {
+  const b=e.target.closest("[data-restore]"); if(!b) return;
+  const d=await IDB.get(b.dataset.restore); if(!d) return;
+  const ok=await confirmDlg({icon:"🛟", title:"¿Restaurar esta copia?", text:`Tus bolos actuales se sustituirán por los ${d.gigs.length} de esa copia.`, yes:"Sí, restaurar"});
+  if(ok){ await keepBefore(); applyData(d,"🛟 Copia restaurada"); }
 };
 
 let tt; function toast(m){ const el=$("#toast"); el.textContent=m; el.classList.add("on"); clearTimeout(tt); tt=setTimeout(()=>el.classList.remove("on"),2200); }
 
-applyTheme(); render();
+// sin zoom: iOS ignora user-scalable, así que se bloquea también el pellizco y el doble toque
+["gesturestart","gesturechange","gestureend"].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
+let lastTap=0; document.addEventListener("touchend",e=>{ const n=Date.now(); if(n-lastTap<350 && !e.target.closest("input,textarea")) e.preventDefault(); lastTap=n; },{passive:false});
+document.addEventListener("touchmove",e=>{ if(e.touches.length>1) e.preventDefault(); },{passive:false});
+if (load("tbols.since",null)===null) store("tbols.since", Date.now());
+document.body.classList.add("boot"); applyTheme(); render(); updateBanner(); setTimeout(()=>document.body.classList.remove("boot"),1100);
+(async()=>{                                                      // pide almacenamiento persistente y recupera si el móvil borró los datos
+  try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
+  try{
+    if(!gigs.length){ const lat=await IDB.get("latest");
+      if(lat && lat.gigs && lat.gigs.length){ applyData(lat); toast("🛟 Datos recuperados de la copia automática"); } }
+    else snapshot();
+  }catch(e){}
+})();
 </script>
 </body>
 </html>
