@@ -18,7 +18,7 @@
     --accent:#1f8a5b; --ink:#13261d;
     --hero:linear-gradient(140deg,#2a8a5e 0%,#14503a 60%,#0c3326 100%);
     --heroShadow:rgba(20,80,58,.35);
-    --green:#2fbf71; --yellow:#f5b400; --red:#ef4b4b;
+    --blue:#3b82f6; --green:#2fbf71; --yellow:#f5b400; --red:#ef4b4b;
     --radius:24px; --shadow:0 6px 20px rgba(20,30,25,.07);
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -46,7 +46,7 @@
   .pills{display:flex;gap:6px;flex-wrap:nowrap}
   .pill{display:flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;background:rgba(255,255,255,.16);border-radius:999px;padding:5px 10px}
   .dot{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:0 0 0 2px rgba(255,255,255,.9)}
-  .g{background:var(--green)} .y{background:var(--yellow)} .r{background:var(--red)}
+  .b{background:var(--blue)} .g{background:var(--green)} .y{background:var(--yellow)} .r{background:var(--red)}
   .sub{font-size:12.5px;font-weight:600;opacity:.8;margin-top:10px;line-height:1.45}
   .sub b{font-weight:800;opacity:1}
   .donut{width:88px;height:88px;flex:none;position:relative}
@@ -531,8 +531,8 @@ function fmtDate(s){ return parseDay(s).toLocaleDateString("es-ES",{day:"numeric
 function daysSince(s){ const t=new Date(); t.setHours(0,0,0,0); return Math.round((t - parseDay(s))/86400000); }
 function esc(s){ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 
-function status(g){ const d = daysSince(endDate(g)); return d >= cfg.r ? "r" : d >= cfg.y ? "y" : "g"; }
-const RANK = {g:0,y:1,r:2};
+function status(g){ const d = daysSince(endDate(g)); return d < 0 ? "b" : d >= cfg.r ? "r" : d >= cfg.y ? "y" : "g"; }
+const RANK = {b:-1,g:0,y:1,r:2};
 const worstOf = list => list.map(status).sort((a,b)=>RANK[b]-RANK[a])[0];
 function spanText(from, to){                       // de una fecha a otra en años, meses y días reales de calendario
   let y=to.getFullYear()-from.getFullYear(), m=to.getMonth()-from.getMonth(), d=to.getDate()-from.getDate();
@@ -550,10 +550,10 @@ function ageText(g){
   if (d === 0) return "hoy";
   return `hace ${spanText(parseDay(endDate(g)), t)}`;
 }
-const color = s => ({g:"var(--green)",y:"var(--yellow)",r:"var(--red)"}[s]);
-const stName = s => ({g:"Reciente",y:"Tardando",r:"Atrasado"}[s]);
-const stBg = s => ({g:"#e1f6ea",y:"#fff3d1",r:"#ffe4e4"}[s]);
-const stFg = s => ({g:"#1d9a57",y:"#a07400",r:"#d63a3a"}[s]);
+const color = s => ({b:"var(--blue)",g:"var(--green)",y:"var(--yellow)",r:"var(--red)"}[s]);
+const stName = s => ({b:"Próximo",g:"Reciente",y:"Tardando",r:"Atrasado"}[s]);
+const stBg = s => ({b:"#e0ecff",g:"#e1f6ea",y:"#fff3d1",r:"#ffe4e4"}[s]);
+const stFg = s => ({b:"#2563eb",g:"#1d9a57",y:"#a07400",r:"#d63a3a"}[s]);
 
 function countTo(to){
   const el=$("#total"), from=shownTotal, tok=++numTok, t0=performance.now(), dur=550;
@@ -735,7 +735,7 @@ function render(){
     : "";
   countTo(total);
   $("#lbl").textContent = `Te deben · ${pend.length} ${pend.length===1?"bolo":"bolos"}`;
-  const c = {g:0,y:0,r:0}; pend.forEach(g=>c[status(g)]++);
+  const c = {b:0,g:0,y:0,r:0}; pend.forEach(g=>c[status(g)]++);
   $("#pills").innerHTML = ["g","y","r"].filter(k=>c[k]).map(k=>`<span class="pill"><i class="dot ${k}"></i>${c[k]}</span>`).join("") || `<span class="pill">${next.length?"Nada atrasado":"Todo cobrado"}</span>`;
 
   const R=40, C=2*Math.PI*R; let off=0, segs="";
