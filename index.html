@@ -114,10 +114,6 @@
   .snap{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff;border-radius:14px;padding:8px 8px 8px 12px;font-size:13px;font-weight:700}
   .snap small{color:var(--muted);font-weight:600;display:block}
   .snap button{background:var(--card2);border-radius:999px;padding:7px 12px;font-size:12.5px;font-weight:800}
-  .bkbanner{display:flex;align-items:center;gap:8px;background:#fff7e0;color:#7a5a00;border-radius:18px;padding:10px 10px 10px 14px;margin:0 0 10px;font-size:13px;font-weight:700;line-height:1.3}
-  .bkbanner span{flex:1}
-  .bkbanner button{background:#ffe6a0;border-radius:999px;padding:7px 12px;font-weight:800;font-size:12.5px}
-  .bkbanner #bkX{background:none;padding:7px 9px;color:#a38220}
   .frow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
   .fedit{font-size:12.5px;font-weight:800;color:var(--text);background:var(--card);padding:8px 14px;border-radius:999px}
   .fdel{align-self:center;font-size:12.5px;font-weight:700;color:var(--muted);padding:6px 10px}
@@ -296,7 +292,6 @@
 
 <div class="views">
 <main id="view-lista">
-  <div class="bkbanner" id="bkBanner" hidden><span id="bkTxt"></span><button id="bkNow">Exportar</button><button id="bkX" aria-label="Ahora no">✕</button></div>
   <div class="sec"><span>Por cobrar</span><span style="display:flex;gap:8px;align-items:center"><button class="newf" id="newFolderBtn">📁 Nueva carpeta</button><span class="cnt" id="pendCount"></span></span></div>
   <div class="fhint" id="fhint" hidden>💡 Una <b>carpeta</b> junta varios bolos de la misma categoría (por ejemplo, las fiestas de un pueblo). Créala con “📁 Nueva carpeta” y añade bolos dentro.</div>
   <div class="list" id="pending"></div>
@@ -555,14 +550,6 @@ async function refreshBackupInfo(){
     $("#snaps").innerHTML = items.length ? `<label style="margin:6px 2px 2px">Restaurar una copia automática</label>` + items.map(({k,d})=>
       `<div class="snap"><div>${k==="before-change"?`↩️ Justo antes del último cambio`:fmtShort(parseDay(k.slice(5)))}<small>${d.gigs.length} ${d.gigs.length===1?"bolo":"bolos"}${k==="before-change"?" · "+fmtShort(d.ts):""}</small></div><button data-restore="${k}">Restaurar</button></div>`).join("") : "";
   }catch(e){ $("#autoInfo").textContent="No disponible"; $("#snaps").innerHTML=""; }
-  updateBanner();
-}
-function updateBanner(){
-  const last = load("tbols.lastExport", null) ?? load("tbols.since", Date.now());
-  const days = Math.floor((Date.now()-last)/86400000), snooze = load("tbols.bkSnooze",0);
-  const show = gigs.length>=3 && days>=7 && Date.now()>snooze;
-  $("#bkBanner").hidden = !show;
-  if(show) $("#bkTxt").textContent = `💾 Hace ${days} días que no exportas una copia de tus bolos.`;
 }
 async function keepBefore(){ try{ if(gigs.length) await IDB.set("before-change",{gigs,cfg,folders,ts:Date.now()}); }catch(_){} }   // para poder deshacer una importación/restauración
 async function exportData(){
@@ -890,8 +877,6 @@ $("#nextM").onclick = () => { calMonth=new Date(calMonth.getFullYear(), calMonth
 
 /* ---------- Copia ---------- */
 $("#exportBtn").onclick = exportData;
-$("#bkNow").onclick = exportData;
-$("#bkX").onclick = () => { store("tbols.bkSnooze", Date.now()+3*86400000); updateBanner(); };
 $("#importBtn").onclick = () => $("#importFile").click();
 $("#importFile").onchange = async e => {
   const f=e.target.files[0]; e.target.value=""; if(!f) return;
@@ -916,7 +901,7 @@ let tt; function toast(m){ const el=$("#toast"); el.textContent=m; el.classList.
 let lastTap=0; document.addEventListener("touchend",e=>{ const n=Date.now(); if(n-lastTap<350 && !e.target.closest("input,textarea")) e.preventDefault(); lastTap=n; },{passive:false});
 document.addEventListener("touchmove",e=>{ if(e.touches.length>1) e.preventDefault(); },{passive:false});
 if (load("tbols.since",null)===null) store("tbols.since", Date.now());
-document.body.classList.add("boot"); applyTheme(); render(); updateBanner(); setTimeout(()=>document.body.classList.remove("boot"),1100);
+document.body.classList.add("boot"); applyTheme(); render(); setTimeout(()=>document.body.classList.remove("boot"),1100);
 (async()=>{                                                      // pide almacenamiento persistente y recupera si el móvil borró los datos
   try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
   try{
