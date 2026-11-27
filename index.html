@@ -8,6 +8,9 @@
 <meta name="apple-mobile-web-app-title" content="Tbols">
 <meta name="theme-color" content="#f3f5f2">
 <title>Tbols</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <style>
   :root{
     --bg:#f3f5f2; --card:#ffffff; --card2:#eff1ee; --line:#e3e6e1; --chip:#e6e9e4;
@@ -25,6 +28,7 @@
   header{display:flex;align-items:center;justify-content:space-between;margin:6px 4px 14px}
   h1{font-size:28px;font-weight:800;margin:0;display:flex;align-items:center;gap:10px;letter-spacing:-.02em}
   h1 em{font-style:normal;font-size:14px;font-weight:600;color:var(--muted);letter-spacing:0}
+  .logo{width:44px;height:44px;border-radius:14px;box-shadow:0 4px 12px rgba(0,0,0,.18);display:block}
   .gear{width:44px;height:44px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);font-size:20px;display:flex;align-items:center;justify-content:center}
   button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 
@@ -249,7 +253,7 @@
 <body>
 
 <header>
-  <h1>🎺 Tbols</h1>
+  <h1><img class="logo" src="icon-192.png" alt="" width="44" height="44">Tbols</h1>
   <button class="gear" id="setBtn" aria-label="Ajustes">⚙️</button>
 </header>
 
