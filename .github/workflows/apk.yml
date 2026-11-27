@@ -52,6 +52,19 @@ jobs:
                   r.save(f"{res}/mipmap-{n}/{f}.png")
           PY
 
+      - name: Arreglar conflicto de Kotlin
+        run: |
+          cat >> android/app/build.gradle <<'GR'
+
+          configurations.all {
+              resolutionStrategy {
+                  force 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22'
+                  force 'org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22'
+                  force 'org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22'
+              }
+          }
+          GR
+
       - name: Compilar APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
