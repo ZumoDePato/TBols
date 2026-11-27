@@ -39,6 +39,8 @@
   .pill{display:flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;background:rgba(255,255,255,.16);border-radius:999px;padding:5px 10px}
   .dot{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:0 0 0 2px rgba(255,255,255,.9)}
   .g{background:var(--green)} .y{background:var(--yellow)} .r{background:var(--red)}
+  .sub{font-size:12.5px;font-weight:600;opacity:.8;margin-top:10px;line-height:1.45}
+  .sub b{font-weight:800;opacity:1}
   .donut{width:88px;height:88px;flex:none;position:relative}
   .donut svg{width:100%;height:100%;transform:rotate(-90deg)}
   .donut span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:24px}
@@ -199,6 +201,7 @@
     <div class="lbl" id="lbl">Te deben</div>
     <div class="amt" id="total">0<small>€</small></div>
     <div class="pills" id="pills"></div>
+    <div class="sub" id="sub"></div>
   </div>
   <div class="donut" id="donut"></div>
 </section>
@@ -379,12 +382,18 @@ function visible(){ return gigs.filter(g => filter==="Todas" || g.cat===filter);
 
 /* ---------- Render ---------- */
 function render(){
-  const pend = gigs.filter(g=>!g.paid);
+  const unpaid = gigs.filter(g=>!g.paid);
+  const pend = unpaid.filter(g=>daysSince(g.date) >= 0);      // ya hechos y sin cobrar
+  const next = unpaid.filter(g=>daysSince(g.date) < 0);       // próximos bolos
   const total = pend.reduce((a,g)=>a+g.amount,0);
+  const nextSum = next.reduce((a,g)=>a+g.amount,0);
+  $("#sub").innerHTML = next.length
+    ? `<b>+${eur(nextSum)} €</b> de ${next.length} ${next.length===1?"bolo próximo":"bolos próximos"}<br>Total si cobras todo: <b>${eur(total+nextSum)} €</b>`
+    : "";
   $("#total").innerHTML = `${eur(total)}<small>€</small>`;
   $("#lbl").textContent = `Te deben · ${pend.length} ${pend.length===1?"bolo":"bolos"}`;
   const c = {g:0,y:0,r:0}; pend.forEach(g=>c[status(g)]++);
-  $("#pills").innerHTML = ["g","y","r"].filter(k=>c[k]).map(k=>`<span class="pill"><i class="dot ${k}"></i>${c[k]}</span>`).join("") || `<span class="pill">Todo cobrado</span>`;
+  $("#pills").innerHTML = ["g","y","r"].filter(k=>c[k]).map(k=>`<span class="pill"><i class="dot ${k}"></i>${c[k]}</span>`).join("") || `<span class="pill">${next.length?"Nada atrasado":"Todo cobrado"}</span>`;
 
   const R=40, C=2*Math.PI*R; let off=0, segs="";
   CATS.forEach(k=>{ const v=pend.filter(g=>g.cat===k).reduce((a,g)=>a+g.amount,0); if(!v||!total) return;
@@ -392,7 +401,7 @@ function render(){
   $("#donut").innerHTML = `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="${R}" fill="rgba(255,255,255,.95)" stroke="rgba(255,255,255,.18)" stroke-width="13"/>${segs}</svg><span>${total?"💶":"🎉"}</span>`;
 
   $("#chips").innerHTML = ["Todas",...CATS].map(k=>{
-    const sum = gigs.filter(g=>!g.paid && (k==="Todas"||g.cat===k)).reduce((a,g)=>a+g.amount,0);
+    const sum = pend.filter(g=>(k==="Todas"||g.cat===k)).reduce((a,g)=>a+g.amount,0);
     return `<button class="cb ${k===filter?"on":""}" data-f="${k}"><span class="ic" style="background:${META[k].bg}">${META[k].ic}</span>${k}<small>${sum&&k!=="Todas"?eur(sum)+"€":""}</small></button>`;
   }).join("");
 
