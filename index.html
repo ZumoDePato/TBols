@@ -635,19 +635,60 @@ async function makeCode(){
   }
   return "TBOLS0:"+b64e(bytes);
 }
+/* Descompresor gzip propio: no depende de que el dispositivo lo soporte */
+function inflateRaw(src){
+  let pos=0,bb=0,bc=0; const out=[];
+  const bit=()=>{ if(bc===0){ if(pos>=src.length) throw new Error("corto"); bb=src[pos++]; bc=8; } const v=bb&1; bb>>=1; bc--; return v; };
+  const bits=n=>{ let v=0; for(let i=0;i<n;i++) v|=bit()<<i; return v; };
+  const mk=l=>{ const count=new Array(16).fill(0), offs=new Array(16).fill(0), sym=[]; l.forEach(x=>count[x]++); count[0]=0; for(let i=1;i<15;i++) offs[i+1]=offs[i]+count[i]; l.forEach((x,i)=>{ if(x) sym[offs[x]++]=i; }); return {count,sym}; };
+  const dec=h=>{ let code=0,first=0,idx=0; for(let len=1;len<16;len++){ code|=bit(); const c=h.count[len]; if(code-c<first) return h.sym[idx+(code-first)]; idx+=c; first+=c; first<<=1; code<<=1; } throw new Error("huff"); };
+  const LB=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258], LE=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+  const DB=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577], DE=[0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+  let last;
+  do{
+    last=bit(); const t=bits(2);
+    if(t===0){ bc=0; const len=src[pos]|(src[pos+1]<<8); pos+=4; if(pos+len>src.length) throw new Error("corto"); for(let i=0;i<len;i++) out.push(src[pos++]); continue; }
+    if(t===3) throw new Error("bloque");
+    let lt,dt;
+    if(t===1){ const l=[]; for(let i=0;i<288;i++) l.push(i<144?8:i<256?9:i<280?7:8); lt=mk(l); dt=mk(new Array(30).fill(5)); }
+    else{
+      const nl=bits(5)+257, nd=bits(5)+1, nc=bits(4)+4, ord=[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15], cl=new Array(19).fill(0);
+      for(let i=0;i<nc;i++) cl[ord[i]]=bits(3);
+      const ch=mk(cl), L=[];
+      while(L.length<nl+nd){ const x=dec(ch);
+        if(x<16) L.push(x);
+        else{ let r,v=0; if(x===16){ if(!L.length) throw new Error("rep"); v=L[L.length-1]; r=3+bits(2); } else if(x===17) r=3+bits(3); else r=11+bits(7); while(r--) L.push(v); } }
+      lt=mk(L.slice(0,nl)); dt=mk(L.slice(nl,nl+nd));
+    }
+    for(;;){ const x=dec(lt); if(x<256) out.push(x); else if(x===256) break; else{ const i=x-257, len=LB[i]+bits(LE[i]), j=dec(dt), dist=DB[j]+bits(DE[j]); if(dist>out.length) throw new Error("dist"); for(let k=0;k<len;k++) out.push(out[out.length-dist]); } }
+  }while(!last);
+  return new Uint8Array(out);
+}
+function gunzip(b){
+  if(b[0]!==0x1f||b[1]!==0x8b) throw new Error("gzip");
+  const f=b[3]; let p=10;
+  if(f&4){ p+=2+(b[p]|(b[p+1]<<8)); }
+  if(f&8){ while(b[p++]); } if(f&16){ while(b[p++]); } if(f&2) p+=2;
+  return inflateRaw(b.subarray(p));
+}
 async function decodeParts(ver, b64){
   let bytes=b64d(b64);
-  if (ver==="1") bytes=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+  if (ver==="1") bytes=gunzip(bytes);
   const d=JSON.parse(new TextDecoder().decode(bytes));
   if(!Array.isArray(d.gigs)) throw new Error("datos");
   return d;
 }
-async function readCode(txt){                                  // admite texto alrededor y código partido en varias líneas
-  const raw=String(txt), i=raw.search(/TBOLS[01]:/);
-  if(i<0) throw new Error("código");
+async function readCode(txt){                                  // admite texto alrededor, saltos de línea y símbolos pegados
+  const raw=String(txt).replace(/[​-‍⁠﻿]/g,""), i=raw.search(/TBOLS[01]:/);
+  if(i<0) throw new Error("falta");
   const ver=raw[i+5], parts=raw.slice(i+7).split(/\s+/).filter(Boolean);
-  let acc="", last=new Error("código");
-  for(const tk of parts){ if(!/^[A-Za-z0-9_-]+$/.test(tk)) break; acc+=tk; try{ return await decodeParts(ver, acc); }catch(e){ last=e; } }
+  let acc="", last=new Error("incompleto");
+  for(const tk of parts){
+    const m=tk.match(/^[A-Za-z0-9_\-+\/=]+/); if(!m) break;
+    acc+=m[0].replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+    try{ return await decodeParts(ver, acc); }catch(e){ last=e; }
+    if(m[0].length<tk.length) break;
+  }
   throw last;
 }
 let tMode="merge";
@@ -684,7 +725,7 @@ $("#tPasteBtn").onclick = async () => {
   else{ ta.focus(); toast("Mantén pulsado en el cuadro y elige Pegar"); }
 };
 $("#tImport").onclick = async () => {
-  let d; try{ d=await readCode($("#tPaste").value); }catch(e){ toast("Ese código no es válido"); return; }
+  let d; try{ d=await readCode($("#tPaste").value); }catch(e){ toast(e&&e.message==="falta" ? "No encuentro el código (debe empezar por TBOLS)" : "Código incompleto o cambiado: cópialo entero otra vez"); return; }
   const n=d.gigs.length;
   if(tMode==="replace"){
     const ok=await confirmDlg({icon:"♻️", title:"¿Sustituir tus datos?", text:`Se borrarán tus ${gigs.length} bolos de este dispositivo y quedarán los ${n} del código. Antes se guarda una copia por si quieres volver atrás.`, yes:"Sí, sustituir"});
