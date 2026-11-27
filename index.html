@@ -213,9 +213,9 @@
     body{max-width:1120px;padding-left:32px;padding-right:32px}
     .top{display:grid;grid-template-columns:1.1fr 1fr;gap:24px;align-items:center}
     .top .cats-row{margin:0}
-    .tabs{display:none}
+    body > .tabs{display:none}
     .views{display:grid;grid-template-columns:1.15fr 1fr;gap:28px;align-items:start;margin-top:10px}
-    #view-cal[hidden],#view-lista[hidden]{display:block}
+    #view-cal[hidden],#view-lista[hidden]{display:block!important}
     #view-cal{position:sticky;top:20px}
     #view-cal .cal{margin-top:22px}
     .sheet{max-width:560px;bottom:50%;transform:translateY(calc(50% + 40px)) scale(.97);opacity:0;border-radius:32px;transition:.2s}
