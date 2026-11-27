@@ -107,6 +107,14 @@
   .fhint{font-size:13px;font-weight:600;color:var(--muted);background:var(--card);border-radius:18px;padding:12px 14px;margin:0 0 10px;line-height:1.4}
   .fadd{align-self:stretch;background:var(--ink);color:#fff;font-weight:800;font-size:14px;padding:12px;border-radius:16px}
   .bk{background:var(--card2);border-radius:20px;padding:14px}
+  [hidden]{display:none!important}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.4;word-break:break-all;resize:none;-webkit-user-select:text;user-select:text}
+  .xfer{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:#fff;border-radius:16px;padding:12px 14px;margin-top:12px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+  .xfer>span{font-size:24px}
+  .xfer div{flex:1}
+  .xfer b{display:block;font-size:15px;font-weight:800}
+  .xfer small{color:var(--muted);font-weight:600;font-size:12.5px}
+  .xfer em{font-style:normal;color:var(--muted);font-size:20px}
   .bkrow{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;font-weight:600;padding:5px 0;align-items:center}
   .bk .more button{background:#fff;color:var(--text);box-shadow:0 2px 6px rgba(0,0,0,.07)}
   .bkrow b{font-weight:800;text-align:right}
@@ -389,6 +397,39 @@
   <div class="actions"><button type="submit" class="primary" id="fsBtn">Crear carpeta</button></div>
 </form>
 
+<!-- Pasar a otro dispositivo -->
+<div class="sheet" id="tsheet">
+  <div class="grab"></div>
+  <div class="shead"><h2>Pasar a otro dispositivo</h2><button type="button" class="xbtn" data-close aria-label="Cerrar">✕</button></div>
+  <div class="tabs" style="margin:8px 0 6px">
+    <button type="button" class="on" data-tt="send">📤 Enviar</button>
+    <button type="button" data-tt="recv">📥 Recibir</button>
+  </div>
+
+  <div id="tSend">
+    <div class="hint" style="margin:8px 4px 0">1. Copia este código y mándatelo (Mensajes, Notas, correo…). 2. En el otro dispositivo abre Tbols → Ajustes → <b>Pasar a otro dispositivo → Recibir</b> y pégalo.</div>
+    <label>Tu código</label>
+    <textarea id="tCode" rows="5" readonly class="mono"></textarea>
+    <div class="hint" id="tInfo" style="margin:6px 4px 0"></div>
+    <div class="actions" style="margin-top:14px">
+      <button type="button" class="primary" id="tCopy">📋 Copiar código</button>
+      <button type="button" class="danger" id="tShare" style="background:var(--card2);color:var(--text)">📲 Compartir</button>
+    </div>
+  </div>
+
+  <div id="tRecv" hidden>
+    <label>Pega aquí el código</label>
+    <textarea id="tPaste" rows="5" class="mono" placeholder="TBOLS1:…"></textarea>
+    <label>¿Qué hago con los datos de este dispositivo?</label>
+    <div class="cats" style="grid-template-columns:1fr 1fr" id="tModes">
+      <button type="button" class="on" data-tm="merge" style="background:var(--card2);border-color:var(--ink)"><i>🤝</i>Combinar</button>
+      <button type="button" data-tm="replace"><i>♻️</i>Sustituir</button>
+    </div>
+    <div class="hint" id="tModeHint"></div>
+    <div class="actions"><button type="button" class="primary" id="tImport">Importar</button></div>
+  </div>
+</div>
+
 <!-- Ajustes -->
 <div class="sheet" id="settings">
   <div class="grab"></div>
@@ -412,9 +453,10 @@
   <div class="bk">
     <div class="bkrow"><span>🛡️ Copia automática en este móvil</span><b id="autoInfo">—</b></div>
     <div class="bkrow"><span>📤 Última copia que exportaste</span><b id="expInfo">—</b></div>
+    <button class="xfer" id="xferBtn"><span>📲</span><div><b>Pasar a otro dispositivo</b><small>Con un código que copias y pegas</small></div><em>›</em></button>
     <div class="more" style="justify-content:flex-start;margin:12px 0 0">
-      <button id="exportBtn">⬇️ Exportar / guardar en Archivos</button>
-      <button id="importBtn">⬆️ Importar</button>
+      <button id="exportBtn">⬇️ Exportar archivo</button>
+      <button id="importBtn">⬆️ Importar archivo</button>
       <input type="file" id="importFile" accept="application/json,.json" hidden>
     </div>
     <div class="snaps" id="snaps"></div>
@@ -581,6 +623,79 @@ async function refreshBackupInfo(){
       `<div class="snap"><div>${k==="before-change"?`↩️ Justo antes del último cambio`:fmtShort(parseDay(k.slice(5)))}<small>${d.gigs.length} ${d.gigs.length===1?"bolo":"bolos"}${k==="before-change"?" · "+fmtShort(d.ts):""}</small></div><button data-restore="${k}">Restaurar</button></div>`).join("") : "";
   }catch(e){ $("#autoInfo").textContent="No disponible"; $("#snaps").innerHTML=""; }
 }
+/* ---------- Pasar a otro dispositivo (código) ---------- */
+const b64e = bytes => { let t=""; bytes.forEach(b=>t+=String.fromCharCode(b)); return btoa(t).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); };
+const b64d = str => { str=str.replace(/-/g,"+").replace(/_/g,"/"); while(str.length%4) str+="="; return Uint8Array.from(atob(str), c=>c.charCodeAt(0)); };
+async function makeCode(){
+  const bytes=new TextEncoder().encode(JSON.stringify({v:2,gigs,cfg,folders}));
+  if (window.CompressionStream){
+    const out=await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
+    return "TBOLS1:"+b64e(new Uint8Array(out));
+  }
+  return "TBOLS0:"+b64e(bytes);
+}
+async function decodeParts(ver, b64){
+  let bytes=b64d(b64);
+  if (ver==="1") bytes=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+  const d=JSON.parse(new TextDecoder().decode(bytes));
+  if(!Array.isArray(d.gigs)) throw new Error("datos");
+  return d;
+}
+async function readCode(txt){                                  // admite texto alrededor y código partido en varias líneas
+  const raw=String(txt), i=raw.search(/TBOLS[01]:/);
+  if(i<0) throw new Error("código");
+  const ver=raw[i+5], parts=raw.slice(i+7).split(/\s+/).filter(Boolean);
+  let acc="", last=new Error("código");
+  for(const tk of parts){ if(!/^[A-Za-z0-9_-]+$/.test(tk)) break; acc+=tk; try{ return await decodeParts(ver, acc); }catch(e){ last=e; } }
+  throw last;
+}
+let tMode="merge";
+const MODE_HINT={merge:"Añade los bolos que no tengas y mantiene los de este dispositivo. Si un bolo está pagado en el código, se marca como pagado aquí.", replace:"Borra lo de este dispositivo y deja solo lo del código. Antes se guarda una copia por si quieres volver atrás."};
+function drawModes(){
+  document.querySelectorAll("#tModes button").forEach(b=>{ const on=b.dataset.tm===tMode; b.classList.toggle("on",on); b.style.background=on?"var(--card2)":""; b.style.borderColor=on?"var(--ink)":""; });
+  $("#tModeHint").textContent=MODE_HINT[tMode];
+}
+function openTransfer(tab){
+  document.querySelectorAll("#tsheet [data-tt]").forEach(b=>b.classList.toggle("on", b.dataset.tt===tab));
+  $("#tSend").hidden = tab!=="send"; $("#tRecv").hidden = tab!=="recv";
+  $("#settings").classList.remove("on"); show("#tsheet"); drawModes();
+  if(tab==="send"){ $("#tCode").value="Generando…"; $("#tInfo").textContent="";
+    makeCode().then(c=>{ $("#tCode").value=c; $("#tInfo").textContent=`${gigs.length} ${gigs.length===1?"bolo":"bolos"} · ${(c.length/1024).toFixed(1)} KB`; }); }
+}
+$("#xferBtn").onclick = () => openTransfer("send");
+document.querySelector("#tsheet .tabs").onclick = e => { const b=e.target.closest("[data-tt]"); if(b) openTransfer(b.dataset.tt); };
+$("#tModes").onclick = e => { const b=e.target.closest("[data-tm]"); if(b){ tMode=b.dataset.tm; drawModes(); } };
+$("#tCopy").onclick = async () => {
+  const ta=$("#tCode"), v=ta.value; if(!v || v==="Generando…") return;
+  let ok=false; try{ await navigator.clipboard.writeText(v); ok=true; }catch(e){}
+  if(!ok){ ta.removeAttribute("readonly"); ta.focus(); ta.select(); ta.setSelectionRange(0,v.length); try{ ok=document.execCommand("copy"); }catch(e){} ta.setAttribute("readonly",""); }
+  toast(ok ? "📋 Código copiado" : "Mantén pulsado el código para copiarlo");
+};
+$("#tShare").onclick = async () => {
+  const v=$("#tCode").value; if(!v || v==="Generando…") return;
+  try{ if(navigator.share){ await navigator.share({title:"Datos de Tbols", text:v}); return; } }catch(e){ if(e&&e.name==="AbortError") return; }
+  $("#tCopy").click();
+};
+$("#tImport").onclick = async () => {
+  let d; try{ d=await readCode($("#tPaste").value); }catch(e){ toast("Ese código no es válido"); return; }
+  const n=d.gigs.length;
+  if(tMode==="replace"){
+    const ok=await confirmDlg({icon:"♻️", title:"¿Sustituir tus datos?", text:`Se borrarán tus ${gigs.length} bolos de este dispositivo y quedarán los ${n} del código. Antes se guarda una copia por si quieres volver atrás.`, yes:"Sí, sustituir"});
+    if(!ok) return;
+    await keepBefore(); applyData(d, `${n} ${n===1?"bolo importado":"bolos importados"}`);
+  } else {
+    await keepBefore();
+    const have=new Map(gigs.map(g=>[g.id,g])); let added=0, paid=0;
+    d.gigs.forEach(g=>{ if(!g||!g.id||!g.date) return; const mine=have.get(g.id);
+      if(!mine){ gigs.push({paid:false,amount:0,...g}); added++; }
+      else if(g.paid && !mine.paid){ mine.paid=true; mine.paidAt=g.paidAt||isoDay(new Date()); paid++; } });
+    (d.folders||[]).forEach(f=>ensureFolder(f.cat,f.name)); gigs.filter(g=>g.folder).forEach(g=>ensureFolder(g.cat,g.folder));
+    save(); drawSettings(); refreshBackupInfo();
+    toast(added||paid ? `🤝 ${added} nuevos${paid?` y ${paid} marcados como pagados`:""}` : "Ya tenías todo lo del código");
+  }
+  closeSheets(); $("#tPaste").value="";
+};
+
 async function keepBefore(){ try{ if(gigs.length) await IDB.set("before-change",{gigs,cfg,folders,ts:Date.now()}); }catch(_){} }   // para poder deshacer una importación/restauración
 async function exportData(){
   const json=JSON.stringify({v:2,gigs,cfg,folders},null,2), name=`tbols-${isoDay(new Date())}.json`;
