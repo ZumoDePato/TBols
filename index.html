@@ -457,8 +457,8 @@
     <button class="xfer" id="xferBtn"><span>📲</span><div><b>Pasar a otro dispositivo</b><small>Con un código que copias y pegas</small></div><em>›</em></button>
     <div class="more" style="justify-content:flex-start;margin:12px 0 0">
       <button id="exportBtn">⬇️ Exportar archivo</button>
-      <button id="importBtn">⬆️ Importar archivo</button>
-      <input type="file" id="importFile" accept="application/json,.json" hidden>
+      <button id="importBtn">⬆️ Importar archivo o lista</button>
+      <input type="file" id="importFile" accept=".json,.csv,.txt,application/json,text/csv,text/plain" hidden>
     </div>
     <div class="snaps" id="snaps"></div>
     <div class="hint" style="margin:10px 0 0">Los datos se guardan en este móvil. Actualizar la app <b>no</b> los borra, pero sí se pierden si quitas el icono de la pantalla de inicio o limpias los datos de Safari. Exporta una copia de vez en cuando y guárdala en Archivos / iCloud.</div>
@@ -718,6 +718,44 @@ $("#tShare").onclick = async () => {
   try{ if(navigator.share){ await navigator.share({title:"Datos de Tbols", text:v}); return; } }catch(e){ if(e&&e.name==="AbortError") return; }
   $("#tCopy").click();
 };
+function mergeGigs(d){
+  const have=new Map(gigs.map(g=>[g.id,g])); let added=0, paid=0;
+  d.gigs.forEach(g=>{ if(!g||!g.id||!g.date) return; const mine=have.get(g.id);
+    if(!mine){ gigs.push({paid:false,amount:0,...g}); have.set(g.id,g); added++; }
+    else if(g.paid && !mine.paid){ mine.paid=true; mine.paidAt=g.paidAt||isoDay(new Date()); paid++; } });
+  (d.folders||[]).forEach(f=>ensureFolder(f.cat,f.name)); gigs.filter(g=>g.folder).forEach(g=>ensureFolder(g.cat,g.folder));
+  save(); drawSettings(); refreshBackupInfo(); render();
+  toast(added||paid ? `🤝 ${added} nuevos${paid?` y ${paid} marcados como pagados`:""}` : "Ya tenías todo lo del código");
+  return added;
+}
+/* Lista de bolos en texto/CSV/JSON simple -> {gigs}. Columnas: nombre ; agrupación ; categoría ; fecha(s) ; importe */
+function normDate(t){
+  t=String(t||"").trim(); let m;
+  if((m=t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) return `${m[1]}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}`;
+  if((m=t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/))){ const y=m[3].length===2?"20"+m[3]:m[3]; return `${y}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`; }
+  return "";
+}
+function hashId(t){ let h=5381; for(let i=0;i<t.length;i++) h=((h<<5)+h+t.charCodeAt(i))>>>0; return h.toString(36); }
+function normGig(r){
+  const name=String(r.name||r.nombre||"").trim(), group=String(r.group||r.agrupacion||r["agrupación"]||"").trim();
+  let ds=r.dates||r.fechas||r.date||r.fecha||[]; if(!Array.isArray(ds)) ds=String(ds).split(/[+|]/);
+  ds=[...new Set(ds.map(normDate).filter(Boolean))].sort(); if(!ds.length) return null;
+  const rawCat=String(r.cat||r.categoria||r["categoría"]||"").trim(), cat=CATS.find(c=>c.toLowerCase()===rawCat.toLowerCase());
+  const amount=Number(String(r.amount??r.importe??0).replace(/[€\s]/g,"").replace(",","."))||0;
+  const g={id:r.id||"imp-"+hashId([name,group,ds.join(),amount].join("|")), name:name||group||"Bolo", group, cat:cat||"Otros", kind:cat?"":rawCat, date:ds[0], dates:ds, amount, folder:String(r.folder||r.carpeta||"").trim(), notes:String(r.notes||r.notas||"").trim(), paid:!!r.paid};
+  return g;
+}
+function parseList(text){
+  text=text.replace(/^\ufeff/,"").trim();
+  if(/^[\[{]/.test(text)){ const d=JSON.parse(text); const arr=Array.isArray(d)?d:d.gigs; if(!Array.isArray(arr)) throw 0;
+    return {full:!Array.isArray(d)&&!!d.cfg, raw:d, gigs:arr.map(normGig).filter(Boolean), folders:d.folders||[]}; }
+  const lines=text.split(/\r?\n/).map(l=>l.trim()).filter(l=>l && !l.startsWith("#"));
+  const sep=lines[0].includes(";")?";":lines[0].includes("\t")?"\t":",";
+  const rows=lines.map(l=>l.split(sep).map(c=>c.trim().replace(/^"|"$/g,"")));
+  if(rows.length && /nombre|bolo|agrup/i.test(rows[0].join(" ")) && !normDate(rows[0][3])) rows.shift();
+  const gs=rows.map(c=>normGig({name:c[0],group:c[1],cat:c[2],dates:c[3],amount:c[4],folder:c[5]})).filter(Boolean);
+  if(!gs.length) throw 0; return {full:false, gigs:gs, folders:[]};
+}
 $("#tPasteBtn").onclick = async () => {
   const ta=$("#tPaste"); let t="";
   try{ t=await navigator.clipboard.readText(); }catch(e){}
@@ -732,14 +770,7 @@ $("#tImport").onclick = async () => {
     if(!ok) return;
     await keepBefore(); applyData(d, `${n} ${n===1?"bolo importado":"bolos importados"}`);
   } else {
-    await keepBefore();
-    const have=new Map(gigs.map(g=>[g.id,g])); let added=0, paid=0;
-    d.gigs.forEach(g=>{ if(!g||!g.id||!g.date) return; const mine=have.get(g.id);
-      if(!mine){ gigs.push({paid:false,amount:0,...g}); added++; }
-      else if(g.paid && !mine.paid){ mine.paid=true; mine.paidAt=g.paidAt||isoDay(new Date()); paid++; } });
-    (d.folders||[]).forEach(f=>ensureFolder(f.cat,f.name)); gigs.filter(g=>g.folder).forEach(g=>ensureFolder(g.cat,g.folder));
-    save(); drawSettings(); refreshBackupInfo();
-    toast(added||paid ? `🤝 ${added} nuevos${paid?` y ${paid} marcados como pagados`:""}` : "Ya tenías todo lo del código");
+    await keepBefore(); mergeGigs(d);
   }
   closeSheets(); $("#tPaste").value="";
 };
@@ -1089,12 +1120,18 @@ $("#exportBtn").onclick = exportData;
 $("#importBtn").onclick = () => $("#importFile").click();
 $("#importFile").onchange = async e => {
   const f=e.target.files[0]; e.target.value=""; if(!f) return;
-  let d; try{ d=JSON.parse(await f.text()); if(!(Array.isArray(d)||Array.isArray(d.gigs))) throw 0; }catch(err){ toast("Archivo no válido"); return; }
-  const n=(Array.isArray(d)?d:d.gigs).length;
-  const ok=await confirmDlg({icon:"⬆️", title:"¿Importar esta copia?", text:`Se sustituirán tus ${gigs.length} bolos actuales por los ${n} de la copia. Antes se guarda una copia de lo actual por si quieres volver atrás.`, yes:"Sí, importar"});
-  if(!ok) return;
-  await keepBefore();
-  applyData(d, `${n} ${n===1?"bolo importado":"bolos importados"}`);
+  let r; try{ r=parseList(await f.text()); }catch(err){ toast("Archivo no válido"); return; }
+  const n=r.gigs.length;
+  if(r.full){   // copia completa de Tbols: sustituye
+    const ok=await confirmDlg({icon:"⬆️", title:"¿Importar esta copia?", text:`Se sustituirán tus ${gigs.length} bolos actuales por los ${n} de la copia. Antes se guarda una copia de lo actual por si quieres volver atrás.`, yes:"Sí, importar"});
+    if(!ok) return;
+    await keepBefore();
+    applyData({...r.raw, gigs:r.gigs}, `${n} ${n===1?"bolo importado":"bolos importados"}`);
+  } else {      // lista de bolos: se añaden a los que ya tienes
+    const ok=await confirmDlg({icon:"📥", title:`¿Añadir ${n} ${n===1?"bolo":"bolos"}?`, text:"Se añaden a los que ya tienes. Los repetidos se ignoran y antes se guarda una copia por si quieres volver atrás.", yes:"Sí, añadir"});
+    if(!ok) return;
+    await keepBefore(); mergeGigs({gigs:r.gigs, folders:r.folders});
+  }
 };
 $("#snaps").onclick = async e => {
   const b=e.target.closest("[data-restore]"); if(!b) return;
