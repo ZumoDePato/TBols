@@ -380,6 +380,7 @@
 
   <div class="actions">
     <button type="button" class="danger" id="delBtn" hidden>Borrar</button>
+    <button type="button" class="danger" id="pdfGig" hidden style="background:var(--card2);color:var(--text)">📄 PDF</button>
     <button type="submit" class="primary">Guardar</button>
   </div>
 </form>
@@ -460,6 +461,11 @@
       <button id="importBtn">⬆️ Importar archivo o lista</button>
       <input type="file" id="importFile" accept=".json,.csv,.txt,application/json,text/csv,text/plain" hidden>
     </div>
+    <label style="margin:14px 2px 6px">📄 Exportar pagos a PDF</label>
+    <div class="more" style="justify-content:flex-start;margin:0">
+      <button data-pdfall="all">Todos</button><button data-pdfall="owed">Por cobrar</button><button data-pdfall="paid">Pagados</button>
+    </div>
+    <div class="hint" style="margin:6px 2px 0">Tabla con dinero, día, título e información. También puedes exportar una carpeta o un bolo desde su propia ficha.</div>
     <div class="snaps" id="snaps"></div>
     <div class="hint" style="margin:10px 0 0">Los datos se guardan en este móvil. Actualizar la app <b>no</b> los borra, pero sí se pierden si quitas el icono de la pantalla de inicio o limpias los datos de Safari. Exporta una copia de vez en cuando y guárdala en Archivos / iCloud.</div>
   </div>
@@ -890,6 +896,7 @@ function folderCard(f){
       <button class="fadd" data-addto="${esc(f.key)}">+ Añadir bolo a esta carpeta</button>
       ${n>1?`<button class="payall" data-payall="${esc(f.key)}">✓ Marcar toda la carpeta como pagada</button>`:""}
       <div class="frow">
+        <button class="fedit" data-pdffolder="${esc(f.key)}">📄 PDF</button>
         <button class="fedit" data-editfolder="${esc(f.key)}">✏️ Editar carpeta</button>
         <button class="fdel" data-delfolder="${esc(f.key)}">🗑 Quitar carpeta</button>
       </div>
@@ -937,7 +944,7 @@ function openSheet(g, preset){
   if (!g && preset) $("#fFolder").value = preset.folder;
   $("#fHint").textContent = `🟢🟡🔴 El color se pone solo: verde hasta ${cfg.y} días tras el bolo, amarillo hasta ${cfg.r} y rojo a partir de ahí (cámbialo en Ajustes).`;
   drawCats();
-  $("#delBtn").hidden = !g;
+  $("#delBtn").hidden = !g; $("#pdfGig").hidden = !g;
   show("#sheet");
 }
 function show(sel){ $("#scrim").classList.add("on"); $(sel).classList.add("on"); }
@@ -1052,6 +1059,106 @@ $("#fsheet").onsubmit = e => {
   closeSheets(); save(); toast(old ? `✏️ Carpeta actualizada` : `📁 Carpeta “${name}” creada`);
 };
 
+/* ---------- Exportar pagos a PDF (generador propio, sin librerías) ---------- */
+const HW=[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+const CP={"€":0x80,"…":0x85,"‘":0x91,"’":0x92,"“":0x93,"”":0x94,"•":0x95,"–":0x96,"—":0x97};
+function pdfClean(t){ let o=""; for(const ch of String(t)){ const c=ch.codePointAt(0);
+  if(CP[ch]) o+=String.fromCharCode(CP[ch]); else if(c<32) o+=" "; else if(c<127||(c>=160&&c<=255)||[0x80,0x85,0x91,0x92,0x93,0x94,0x95,0x96,0x97].includes(c)) o+=ch; } return o; }
+function pdfCharW(ch){ const c=ch.charCodeAt(0); if(c===0x80) return 556; if(c>=32&&c<127) return HW[c-32];
+  const b=ch.normalize("NFD")[0]; const bc=b.charCodeAt(0); return (bc>=32&&bc<127)?HW[bc-32]:556; }
+function pdfW(t,size,bold){ let w=0; for(const ch of t) w+=pdfCharW(ch); return w*size/1000*(bold?1.07:1); }
+function pdfWrap(text,size,bold,maxW){
+  const out=[]; String(text).split("\n").map(pdfClean).forEach(par=>{
+    let line=""; par.split(" ").forEach(word=>{
+      while(pdfW(word,size,bold)>maxW){ let k=word.length; while(k>1 && pdfW(word.slice(0,k),size,bold)>maxW) k--;
+        if(line){ out.push(line); line=""; } out.push(word.slice(0,k)); word=word.slice(k); }
+      const test=line?line+" "+word:word;
+      if(pdfW(test,size,bold)<=maxW) line=test; else { if(line) out.push(line); line=word; } });
+    out.push(line); });
+  return out;
+}
+const pdfEsc = t => t.replace(/\\/g,"\\\\").replace(/\(/g,"\\(").replace(/\)/g,"\\)");
+function pdfBuild({title, subtitle, rows, totals}){
+  const PW=595, PH=842, M=40, CW=PW-2*M, COLS=[72,92,128,CW-72-92-128], HEAD=["Dinero","Día","Título","Información"];
+  const FS=9.5, LH=12.5, PAD=6, pages=[]; let cur, y;
+  const rg=c=>c.join(" ");
+  const text=(x,yy,s,{size=FS,bold=false,col=[.12,.14,.13]}={})=>cur.push(`BT /${bold?"F2":"F1"} ${size} Tf ${rg(col)} rg 1 0 0 1 ${x.toFixed(2)} ${yy.toFixed(2)} Tm (${pdfEsc(pdfClean(s))}) Tj ET`);
+  const rect=(x,yy,w,h,col)=>cur.push(`${rg(col)} rg ${x.toFixed(2)} ${yy.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f`);
+  const hline=(yy,col=[.86,.88,.87])=>cur.push(`${rg(col)} RG 0.6 w ${M} ${yy.toFixed(2)} m ${PW-M} ${yy.toFixed(2)} l S`);
+  const header=()=>{ rect(M,y-22,CW,22,[.09,.16,.13]); let x=M; HEAD.forEach((h,i)=>{ text(x+8,y-15,h,{bold:true,size:10,col:[1,1,1]}); x+=COLS[i]; }); y-=22; };
+  const newPage=(first)=>{ cur=[]; pages.push(cur); y=PH-M;
+    if(first){ text(M,y-18,title,{size:20,bold:true,col:[.09,.16,.13]}); y-=26;
+      pdfWrap(subtitle,10,false,CW).forEach(l=>{ text(M,y-12,l,{size:10,col:[.42,.46,.44]}); y-=14; }); y-=12; }
+    header(); };
+  newPage(true);
+  rows.forEach(r=>{
+    const cells=[
+      pdfWrap(r.money,FS+1,true,COLS[0]-16).map(t=>({t,bold:true,size:FS+1})),
+      pdfWrap(r.day,FS,false,COLS[1]-16).map(t=>({t})),
+      pdfWrap(r.title,FS,true,COLS[2]-16).map(t=>({t,bold:true})),
+      r.info.flatMap(i=>pdfWrap(i.t,FS,false,COLS[3]-16).map(t=>({t,col:i.col})))];
+    const n=Math.max(...cells.map(c=>c.length)), h=n*LH+PAD*2;
+    if(y-h<M+30){ newPage(false); }
+    let x=M; cells.forEach((c,i)=>{ c.forEach((l,k)=>text(x+8,y-PAD-FS-k*LH+1.5,l.t,{bold:l.bold,size:l.size||FS,col:l.col})); x+=COLS[i]; });
+    y-=h; hline(y); });
+  if(!rows.length){ text(M+8,y-20,"No hay bolos para mostrar.",{col:[.42,.46,.44]}); y-=36; }
+  const need=totals.length*22+24; if(y-need<M+30) newPage(false);
+  y-=16; const bw=250, bx=PW-M-bw; rect(bx,y-totals.length*22-8,bw,totals.length*22+8,[.94,.96,.95]);
+  totals.forEach((t,i)=>{ const ty=y-8-i*22-12; text(bx+12,ty,t.l,{bold:t.b,size:t.b?11:10}); const v=pdfClean(t.v); text(bx+bw-12-pdfW(v,t.b?11:10,true),ty,v,{bold:true,size:t.b?11:10}); });
+  pages.forEach((p,i)=>{ cur=p; text(M,22,"Tbols",{size:8,bold:true,col:[.5,.54,.52]}); const f=`Página ${i+1} de ${pages.length}`; text(PW-M-pdfW(pdfClean(f),8,false),22,f,{size:8,col:[.5,.54,.52]}); });
+  const objs=[]; objs[1]="<< /Type /Catalog /Pages 2 0 R >>";
+  objs[3]="<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
+  objs[4]="<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>";
+  const kids=[]; pages.forEach((p,i)=>{ const pid=5+i*2, cid=6+i*2, s=p.join("\n"); kids.push(pid+" 0 R");
+    objs[pid]=`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${cid} 0 R >>`;
+    objs[cid]=`<< /Length ${s.length} >>\nstream\n${s}\nendstream`; });
+  objs[2]=`<< /Type /Pages /Kids [${kids.join(" ")}] /Count ${pages.length} >>`;
+  let out="%PDF-1.4\n%\xE2\xE3\xCF\xD3\n"; const off=[];
+  for(let i=1;i<objs.length;i++){ off[i]=out.length; out+=`${i} 0 obj\n${objs[i]}\nendobj\n`; }
+  const xr=out.length; out+=`xref\n0 ${objs.length}\n0000000000 65535 f \n`+off.slice(1).map(o=>String(o).padStart(10,"0")+" 00000 n \n").join("")+`trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;
+  const u=new Uint8Array(out.length); for(let i=0;i<out.length;i++) u[i]=out.charCodeAt(i)&255; return u;
+}
+const catLabel = g => g.cat==="Otros" && g.kind ? `Otros (${g.kind})` : g.cat;
+const dayLong = d => parseDay(d).toLocaleDateString("es-ES",{day:"numeric",month:"short",year:"numeric"});
+function pdfRows(list){
+  return [...list].sort((a,b)=>endDate(a).localeCompare(endDate(b))||a.name.localeCompare(b.name)).map(g=>{
+    const info=[]; if(g.group) info.push({t:"Agrupación: "+g.group}); info.push({t:"Categoría: "+catLabel(g)}); if(g.folder) info.push({t:"Carpeta: "+g.folder});
+    info.push(g.paid ? {t:"Pagado"+(g.paidAt?" el "+dayLong(g.paidAt):""), col:[.1,.55,.32]} : {t:"Por cobrar ("+ageText(g)+")", col:[.78,.42,0]});
+    if(g.notes) info.push({t:"Notas: "+g.notes});
+    return {money:eur(g.amount)+" €", day:gDates(g).map(dayLong).join("\n"), title:g.name, info, paid:g.paid, amount:g.amount};
+  });
+}
+let _fsP=null,_shP=null;
+async function pdfDeliver(bytes,name){
+  const C=window.Capacitor;
+  if(C && C.isNativePlatform && C.isNativePlatform()){
+    try{
+      _fsP=_fsP||C.registerPlugin("Filesystem"); _shP=_shP||C.registerPlugin("Share");
+      let b=""; for(let i=0;i<bytes.length;i+=8192) b+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192));
+      await _fsP.writeFile({path:name,data:btoa(b),directory:"CACHE"});
+      const {uri}=await _fsP.getUri({path:name,directory:"CACHE"});
+      await _shP.share({title:"Tbols · Pagos",url:uri,dialogTitle:"Compartir PDF"}); return;
+    }catch(e){ if(e && /cancel/i.test(String(e.message||e))) return; }
+  }
+  const file=new File([bytes],name,{type:"application/pdf"});
+  if(navigator.maxTouchPoints>1 && navigator.canShare && navigator.canShare({files:[file]})){
+    try{ await navigator.share({files:[file],title:"Tbols · Pagos"}); return; }catch(e){ if(e && e.name==="AbortError") return; } }
+  const a=document.createElement("a"); a.href=URL.createObjectURL(file); a.download=name; document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },4000);
+}
+async function exportPdf(list, label){
+  if(!list.length){ toast("No hay bolos que exportar"); return; }
+  const rows=pdfRows(list), pend=rows.filter(r=>!r.paid).reduce((a,r)=>a+r.amount,0), cob=rows.filter(r=>r.paid).reduce((a,r)=>a+r.amount,0);
+  const today=new Date().toLocaleDateString("es-ES",{day:"numeric",month:"long",year:"numeric"});
+  const bytes=pdfBuild({title:"Pagos de bolos", subtitle:`${label} · ${list.length} ${list.length===1?"bolo":"bolos"} · Generado el ${today}`, rows,
+    totals:[{l:"Por cobrar",v:eur(pend)+" €"},{l:"Cobrado",v:eur(cob)+" €"},{l:"Total",v:eur(pend+cob)+" €",b:true}]});
+  const slug=label.normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^A-Za-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40)||"pagos";
+  await pdfDeliver(bytes,`Tbols-${slug}-${isoDay(new Date())}.pdf`); toast("📄 PDF listo");
+}
+document.querySelectorAll("[data-pdfall]").forEach(b=>b.onclick=()=>{ const k=b.dataset.pdfall;
+  exportPdf(k==="owed"?gigs.filter(g=>!g.paid):k==="paid"?gigs.filter(g=>g.paid):gigs, k==="owed"?"Bolos por cobrar":k==="paid"?"Bolos pagados":"Todos los bolos"); });
+$("#pdfGig").onclick = () => { const g=gigs.find(x=>x.id===editingId); if(g) exportPdf([g], g.name); };
+
 /* ---------- Ajustes ---------- */
 function drawSettings(){
   $("#themes").innerHTML = Object.entries(THEMES).map(([k,t])=>
@@ -1081,7 +1188,7 @@ $("#rIn").addEventListener("change", e => setDays("r", e.target.value));
 
 /* ---------- Clicks generales ---------- */
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-pay],[data-undo],[data-payall],[data-addto],[data-editfolder],[data-delfolder],[data-folder],[data-f],[data-day],[data-tab],.gig");
+  const t = e.target.closest("[data-pay],[data-undo],[data-payall],[data-addto],[data-editfolder],[data-pdffolder],[data-delfolder],[data-folder],[data-f],[data-day],[data-tab],.gig");
   if (!t || t.closest(".sheet")) return;
   if (t.dataset.pay){ const g=gigs.find(x=>x.id===t.dataset.pay), row=t.closest(".gig"), r=t.getBoundingClientRect();
     t.classList.add("on","pop"); burst(r.left+r.width/2, r.top+r.height/2);
@@ -1093,6 +1200,7 @@ document.addEventListener("click", e => {
     const r=t.getBoundingClientRect(); burst(r.left+r.width/2, r.top);
     list.forEach(g=>{ g.paid=true; g.paidAt=isoDay(new Date()); }); save(); toast(`💸 ${eur(sum)} € cobrados de la carpeta`); return; }
   if (t.dataset.addto){ const k=t.dataset.addto, i=k.indexOf("|"); openSheet(null,{cat:k.slice(0,i), folder:k.slice(i+1)}); return; }
+  if (t.dataset.pdffolder){ const k=t.dataset.pdffolder, i=k.indexOf("|"), cat=k.slice(0,i), name=k.slice(i+1); exportPdf(gigs.filter(g=>g.cat===cat && g.folder===name), "Carpeta "+name); return; }
   if (t.dataset.editfolder){ const k=t.dataset.editfolder, i=k.indexOf("|"); openFolderSheet({cat:k.slice(0,i), name:k.slice(i+1)}); return; }
   if (t.dataset.delfolder){
     const k=t.dataset.delfolder, i=k.indexOf("|"), cat=k.slice(0,i), name=k.slice(i+1);
