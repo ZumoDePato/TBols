@@ -1150,13 +1150,13 @@ async function exportPdf(list, label){
   if(!list.length){ toast("No hay bolos que exportar"); return; }
   const rows=pdfRows(list), pend=rows.filter(r=>!r.paid).reduce((a,r)=>a+r.amount,0), cob=rows.filter(r=>r.paid).reduce((a,r)=>a+r.amount,0);
   const today=new Date().toLocaleDateString("es-ES",{day:"numeric",month:"long",year:"numeric"});
-  const bytes=pdfBuild({title:"Pagos de bolos", subtitle:`${label} · ${list.length} ${list.length===1?"bolo":"bolos"} · Generado el ${today}`, rows,
+  const bytes=pdfBuild({title:"Actos", subtitle:`${label} · ${list.length} ${list.length===1?"acto":"actos"} · Generado el ${today}`, rows,
     totals:[{l:"Por cobrar",v:eur(pend)+" €"},{l:"Cobrado",v:eur(cob)+" €"},{l:"Total",v:eur(pend+cob)+" €",b:true}]});
   const slug=label.normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^A-Za-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40)||"pagos";
   await pdfDeliver(bytes,`Tbols-${slug}-${isoDay(new Date())}.pdf`); toast("📄 PDF listo");
 }
 document.querySelectorAll("[data-pdfall]").forEach(b=>b.onclick=()=>{ const k=b.dataset.pdfall;
-  exportPdf(k==="owed"?gigs.filter(g=>!g.paid):k==="paid"?gigs.filter(g=>g.paid):gigs, k==="owed"?"Bolos por cobrar":k==="paid"?"Bolos pagados":"Todos los bolos"); });
+  exportPdf(k==="owed"?gigs.filter(g=>!g.paid):k==="paid"?gigs.filter(g=>g.paid):gigs, k==="owed"?"Actos por cobrar":k==="paid"?"Actos pagados":"Todos los actos"); });
 $("#pdfGig").onclick = () => { const g=gigs.find(x=>x.id===editingId); if(g) exportPdf([g], g.name); };
 
 /* ---------- Ajustes ---------- */
