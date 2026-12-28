@@ -386,6 +386,10 @@
     <div class="hint" style="margin:6px 2px 0">Para un bolo de varios días con un solo importe (ej: 2 conciertos por 150 €). Sale en el calendario cada día.</div>
   </div>
 
+  <label>🤝 Acompañantes de este bolo (opcional)</label>
+  <div class="fchips" id="fComps"></div>
+  <div id="fCompFees"></div>
+
   <label>Notas (opcional)</label>
   <textarea id="fNotes" rows="2" placeholder="Lugar, quién paga, ensayos…"></textarea>
   <div class="hint" id="fHint"></div>
@@ -429,18 +433,6 @@
   </div>
 </form>
 
-<form class="sheet" id="cgsheet" autocomplete="off">
-  <div class="grab"></div>
-  <div class="shead"><h2 id="cgTitle">Apuntar bolo</h2><button type="button" class="xbtn" data-close aria-label="Cerrar">✕</button></div>
-  <label>Día del bolo</label>
-  <input type="date" id="cgDate" required>
-  <label>Bolo</label>
-  <input id="cgName" placeholder="Ej: Procesión Semana Santa" list="cgNames">
-  <datalist id="cgNames"></datalist>
-  <label>Cuánto cobra (€)</label>
-  <input type="number" id="cgFee" inputmode="decimal" step="0.01" min="0" placeholder="0">
-  <div class="actions"><button type="submit" class="primary">Guardar</button></div>
-</form>
 
 <!-- Nueva carpeta -->
 <form class="sheet" id="fsheet" autocomplete="off">
@@ -811,7 +803,7 @@ function normGig(r){
   ds=[...new Set(ds.map(normDate).filter(Boolean))].sort(); if(!ds.length) return null;
   const rawCat=String(r.cat||r.categoria||r["categoría"]||"").trim(), cat=CATS.find(c=>c.toLowerCase()===rawCat.toLowerCase());
   const amount=Number(String(r.amount??r.importe??0).replace(/[€\s]/g,"").replace(",","."))||0;
-  const g={id:r.id||"imp-"+hashId([name,group,ds.join(),amount].join("|")), name:name||group||"Bolo", group, cat:cat||"Otros", kind:cat?"":rawCat, date:ds[0], dates:ds, amount, folder:String(r.folder||r.carpeta||"").trim(), notes:String(r.notes||r.notas||"").trim(), paid:!!r.paid};
+  const g={id:r.id||"imp-"+hashId([name,group,ds.join(),amount].join("|")), name:name||group||"Bolo", group, cat:cat||"Otros", kind:cat?"":rawCat, date:ds[0], dates:ds, amount, folder:String(r.folder||r.carpeta||"").trim(), notes:String(r.notes||r.notas||"").trim(), paid:!!r.paid, comps:Array.isArray(r.comps)?r.comps.filter(x=>x&&x.cid).map(x=>({cid:x.cid,fee:+x.fee||0})):[]};
   return g;
 }
 function parseList(text){
@@ -857,7 +849,11 @@ async function exportData(){
 /* ---------- Acompañantes ---------- */
 const swap = sel => { document.querySelectorAll(".sheet").forEach(x=>x.classList.remove("on")); show(sel); };
 const hueOf = s => [...String(s)].reduce((a,ch)=>(a*31+ch.charCodeAt(0))%360,7);
-const compSort = c => [...c.gigs].sort((a,b)=>b.date.localeCompare(a.date));
+/* historial de un acompañante: los bolos donde lo has apuntado (y los apuntes sueltos de antes) */
+const compSort = c => [
+  ...c.gigs.map(x=>({...x})),
+  ...gigs.flatMap(g=>(g.comps||[]).filter(x=>x.cid===c.id).map(x=>({id:"g:"+g.id, date:gDates(g)[0], title:g.name, fee:+x.fee||0})))
+].sort((a,b)=>b.date.localeCompare(a.date));
 function saveComps(){ store(CKEY,comps); drawComps(); snapshot(); }
 function drawComps(){
   const el=$("#cList");
@@ -866,11 +862,23 @@ function drawComps(){
     const gs=compSort(c), n=gs.length, h=c.hue??hueOf(c.name);
     const l1=[c.inst, c.fee?eur(c.fee)+" €":""].filter(Boolean).join(" · ");
     const l2=n?`${n} ${n===1?"bolo":"bolos"} · último ${fmtShort(parseDay(gs[0].date))}`:"Aún sin bolos";
-    return `<div class="crow" data-cedit="${esc(c.id)}"><div class="ca" style="background:hsl(${h} 55% 90%);color:hsl(${h} 45% 30%)">${esc(c.name.trim().charAt(0).toUpperCase()||"?")}</div><div class="ct"><div class="cn">${esc(c.name)}</div><small>${esc(l1||"Sin datos")}</small><small>${l2}</small></div>${c.phone?`<a class="cbtn" href="tel:${esc(c.phone.replace(/[^\d+]/g,""))}" aria-label="Llamar a ${esc(c.name)}">📞</a>`:""}<button type="button" class="cbtn" data-clog="${esc(c.id)}" aria-label="Apuntar un bolo">＋</button></div>`;
+    return `<div class="crow" data-cedit="${esc(c.id)}"><div class="ca" style="background:hsl(${h} 55% 90%);color:hsl(${h} 45% 30%)">${esc(c.name.trim().charAt(0).toUpperCase()||"?")}</div><div class="ct"><div class="cn">${esc(c.name)}</div><small>${esc(l1||"Sin datos")}</small><small>${l2}</small></div>${c.phone?`<a class="cbtn" href="tel:${esc(c.phone.replace(/[^\d+]/g,""))}" aria-label="Llamar a ${esc(c.name)}">📞</a>`:""}</div>`;
   }).join("");
 }
 function openComps(){ drawComps(); swap("#csheet"); }
-let editC=null, logC=null;
+let editC=null, formComps=[];
+function drawFormComps(){
+  const ch=$("#fComps");
+  if(!comps.length){ ch.innerHTML=`<span class="hint" style="margin:0 4px">Aún no tienes acompañantes. Añádelos con el botón 🤝 de arriba.</span>`; $("#fCompFees").innerHTML=""; return; }
+  ch.innerHTML=[...comps].sort((a,b)=>a.name.localeCompare(b.name,"es")).map(c=>`<button type="button" class="${formComps.some(x=>x.cid===c.id)?"on":""}" data-fcomp="${esc(c.id)}">${esc(c.name.split(" ")[0])}${c.inst?` · ${esc(c.inst)}`:""}</button>`).join("");
+  $("#fCompFees").innerHTML=formComps.map(x=>{ const c=comps.find(y=>y.id===x.cid); if(!c) return ""; return `<div class="chist"><div>${esc(c.name)}<small>Cuánto cobra en este bolo</small></div><input type="number" inputmode="decimal" step="0.01" min="0" value="${x.fee||""}" placeholder="0" data-ffee="${esc(c.id)}" style="width:92px;padding:9px 10px;text-align:right;background:#fff"><b>€</b></div>`; }).join("");
+}
+$("#fComps").onclick = e => {
+  const b=e.target.closest("[data-fcomp]"); if(!b) return; const id=b.dataset.fcomp, i=formComps.findIndex(x=>x.cid===id);
+  if(i<0){ const c=comps.find(x=>x.id===id); formComps.push({cid:id, fee:c?c.fee||0:0}); } else formComps.splice(i,1);
+  drawFormComps();
+};
+$("#fCompFees").oninput = e => { const t=e.target.closest("[data-ffee]"); if(!t) return; const x=formComps.find(y=>y.cid===t.dataset.ffee); if(x) x.fee=Number(t.value)||0; };
 function drawCompHist(c){
   const gs=c?compSort(c):[]; $("#cHistWrap").hidden=!gs.length; if(!gs.length) return;
   const tot=gs.reduce((a,g)=>a+(+g.fee||0),0);
@@ -885,18 +893,10 @@ function openCompForm(id){
   $("#cDel").hidden=!c; drawCompHist(c); swap("#cfsheet");
   if(!c) setTimeout(()=>$("#cName").focus(),380);
 }
-function openCompLog(id){
-  const c=comps.find(x=>x.id===id); if(!c) return; logC=id;
-  $("#cgTitle").textContent="Apuntar bolo · "+c.name.split(" ")[0];
-  $("#cgDate").value=isoDay(new Date()); $("#cgName").value=""; $("#cgFee").value=c.fee||"";
-  $("#cgNames").innerHTML=[...new Set(gigs.map(g=>g.name).filter(Boolean))].slice(0,40).map(n=>`<option value="${esc(n)}">`).join("");
-  swap("#cgsheet");
-}
 $("#compBtn").onclick = openComps;
 $("#cAdd").onclick = () => openCompForm(null);
 $("#cList").onclick = e => {
   if(e.target.closest("a.cbtn")) return;
-  const lg=e.target.closest("[data-clog]"); if(lg){ openCompLog(lg.dataset.clog); return; }
   const r=e.target.closest("[data-cedit]"); if(r) openCompForm(r.dataset.cedit);
 };
 $("#cfsheet").onsubmit = e => {
@@ -908,18 +908,15 @@ $("#cfsheet").onsubmit = e => {
 };
 $("#cHist").onclick = e => {
   const b=e.target.closest("[data-crm]"); if(!b) return; const c=comps.find(x=>x.id===editC); if(!c) return;
-  c.gigs=c.gigs.filter(g=>g.id!==b.dataset.crm); saveComps(); drawCompHist(c);
+  const k=b.dataset.crm;
+  if(k.startsWith("g:")){ const g=gigs.find(x=>x.id===k.slice(2)); if(g){ g.comps=(g.comps||[]).filter(x=>x.cid!==c.id); store(KEY,gigs); render(); } }
+  else c.gigs=c.gigs.filter(g=>g.id!==k);
+  saveComps(); drawCompHist(c);
 };
 $("#cDel").onclick = async () => {
   const c=comps.find(x=>x.id===editC); if(!c) return;
   const ok=await confirmDlg({icon:"🤝", title:"¿Seguro que quieres borrar al acompañante?", text:`“${c.name}” y su historial de bolos se borrarán.`, yes:"Sí, borrar"});
-  if(!ok) return; comps=comps.filter(x=>x.id!==editC); saveComps(); toast(`“${c.name}” borrado`); openComps();
-};
-$("#cgsheet").onsubmit = e => {
-  e.preventDefault(); const c=comps.find(x=>x.id===logC); if(!c) return;
-  const date=$("#cgDate").value; if(!date) return;
-  c.gigs.push({id:"l"+Date.now().toString(36)+Math.random().toString(36).slice(2,5), date, title:$("#cgName").value.trim(), fee:Number($("#cgFee").value)||0});
-  saveComps(); toast(`${c.name.split(" ")[0]}: bolo apuntado`); openComps();
+  if(!ok) return; comps=comps.filter(x=>x.id!==editC); gigs.forEach(g=>{ if(g.comps) g.comps=g.comps.filter(x=>x.cid!==editC); }); store(KEY,gigs); render(); saveComps(); toast(`“${c.name}” borrado`); openComps();
 };
 function applyTheme(){
   const t = THEMES[cfg.theme] || THEMES.billete, r = document.documentElement.style;
@@ -993,6 +990,7 @@ function card(g, showFolder){
       ${g.group?`<div class="meta">👥 ${esc(g.group)}</div>`:""}
       <div class="meta">📅 ${fmtDays(g)}${gDates(g).length>1?`<span class="dmulti">${gDates(g).length} días</span>`:""}${g.paid&&g.paidAt?` · cobrado ${fmtDate(g.paidAt)}`:""}</div>
       ${showFolder&&g.folder?`<div class="meta">📁 ${esc(g.folder)}</div>`:""}
+      ${(g.comps||[]).length?`<div class="meta">🤝 ${esc(g.comps.map(x=>{const c=comps.find(y=>y.id===x.cid);return c?c.name.split(" ")[0]:"";}).filter(Boolean).join(", "))}</div>`:""}
       ${g.notes?`<div class="meta n">${esc(g.notes)}</div>`:""}
       ${g.paid?"":`<span class="badge" style="background:${stBg(s)};color:${stFg(s)}">${stName(s)} · ${ageText(g)}</span>`}
     </div>
@@ -1069,6 +1067,8 @@ function openSheet(g, preset){
   drawDays();
   $("#fAmt").value = g ? g.amount : "";
   $("#fNotes").value = g ? (g.notes||"") : "";
+  formComps = g&&Array.isArray(g.comps) ? g.comps.map(x=>({...x})) : [];
+  drawFormComps();
   $("#fFolder").value = g ? (g.folder||"") : "";
   formCat = g ? g.cat : (preset ? preset.cat : (filter!=="Todas"?filter:"Banda"));
   if (!g && preset) $("#fFolder").value = preset.folder;
@@ -1119,7 +1119,8 @@ $("#sheet").onsubmit = e => {
   e.preventDefault();
   const data = { name: $("#fName").value.trim(), group: $("#fGroup").value.trim(), cat: formCat, kind: formCat==="Otros" ? $("#fKind").value.trim() : "", date: "",
                  amount: Math.max(0, parseFloat(String($("#fAmt").value).replace(",", ".")) || 0),
-                 folder: $("#fFolder").value.trim(), notes: $("#fNotes").value.trim() };
+                 folder: $("#fFolder").value.trim(), notes: $("#fNotes").value.trim(),
+                 comps: formComps.filter(x=>comps.some(c=>c.id===x.cid)).map(x=>({cid:x.cid, fee:+x.fee||0})) };
   const all=[...new Set([...formDates, ...($("#fDate").value?[$("#fDate").value]:[])])].sort();
   if (!data.name) return;
   if (!all.length){ toast("Elige el día del bolo"); $("#fDate").focus(); return; }
