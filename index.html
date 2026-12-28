@@ -152,6 +152,18 @@
   .legend span{display:flex;align-items:center;gap:6px}
   .legend .dot{box-shadow:none}
 
+  /* Acompañantes */
+  .hbtns{display:flex;gap:10px}
+  .crow{display:flex;align-items:center;gap:12px;padding:12px;border-radius:20px;background:var(--card2);margin-top:10px;cursor:pointer}
+  .crow .ca{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;flex:none}
+  .crow .ct{flex:1;min-width:0}
+  .crow .cn{font-weight:800;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .crow small{display:block;font-size:11.5px;font-weight:600;color:var(--muted);line-height:1.4}
+  .cbtn{width:40px;height:40px;border-radius:50%;background:#fff;font-size:17px;font-weight:800;display:flex;align-items:center;justify-content:center;text-decoration:none;color:inherit;box-shadow:0 2px 6px rgba(0,0,0,.08);flex:none}
+  .chist{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:16px;background:var(--card2);margin-top:8px;font-weight:700;font-size:14px}
+  .chist div{flex:1;min-width:0}.chist small{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+  .chist button{width:32px;height:32px;border-radius:50%;background:#fff;font-size:13px;font-weight:800;color:var(--muted)}
+
   /* FAB */
   .fab{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 20px);height:60px;padding:0 26px;border-radius:999px;background:var(--ink);color:#fff;font-size:17px;font-weight:800;box-shadow:0 12px 28px rgba(0,0,0,.25);display:flex;align-items:center;gap:8px;z-index:5;white-space:nowrap}
   .fab b{font-size:26px;font-weight:600;line-height:1}
@@ -281,7 +293,7 @@
 
 <header>
   <h1><img class="logo" src="billete.png" alt="" height="68">Tbols</h1>
-  <button class="gear" id="setBtn" aria-label="Ajustes">⚙️</button>
+  <div class="hbtns"><button class="gear" id="compBtn" aria-label="Acompañantes">🤝</button><button class="gear" id="setBtn" aria-label="Ajustes">⚙️</button></div>
 </header>
 
 <div class="top">
@@ -383,6 +395,51 @@
     <button type="button" class="danger" id="pdfGig" hidden style="background:var(--card2);color:var(--text)">📄 PDF</button>
     <button type="submit" class="primary">Guardar</button>
   </div>
+</form>
+
+<!-- Acompañantes -->
+<div class="sheet" id="csheet">
+  <div class="grab"></div>
+  <div class="shead"><h2>Acompañantes</h2><button type="button" class="xbtn" data-close aria-label="Cerrar">✕</button></div>
+  <div class="hint" style="margin:0 4px">Tus amigos para los bolos: lo que cobran y cuándo han ido, para saber a quién llamar.</div>
+  <div id="cList"></div>
+  <div class="actions"><button type="button" class="primary" id="cAdd">＋ Añadir acompañante</button></div>
+</div>
+
+<form class="sheet" id="cfsheet" autocomplete="off">
+  <div class="grab"></div>
+  <div class="shead"><h2 id="cfTitle">Nuevo acompañante</h2><button type="button" class="xbtn" data-close aria-label="Cerrar">✕</button></div>
+  <label>Nombre</label>
+  <input id="cName" placeholder="Ej: Pablo" required>
+  <div class="row">
+    <div><label>Instrumento</label><input id="cInst" placeholder="Trompeta" list="cInsts"><datalist id="cInsts"></datalist></div>
+    <div><label>Cobra (€)</label><input type="number" id="cFee" inputmode="decimal" step="0.01" min="0" placeholder="0"></div>
+  </div>
+  <label>Teléfono (opcional)</label>
+  <input type="tel" id="cPhone" placeholder="600 000 000">
+  <label>Notas (opcional)</label>
+  <textarea id="cNotes" rows="2" placeholder="Ej: solo fines de semana"></textarea>
+  <div id="cHistWrap" hidden>
+    <label id="cHistLbl">Historial</label>
+    <div id="cHist"></div>
+  </div>
+  <div class="actions">
+    <button type="button" class="danger" id="cDel" hidden>Borrar</button>
+    <button type="submit" class="primary">Guardar</button>
+  </div>
+</form>
+
+<form class="sheet" id="cgsheet" autocomplete="off">
+  <div class="grab"></div>
+  <div class="shead"><h2 id="cgTitle">Apuntar bolo</h2><button type="button" class="xbtn" data-close aria-label="Cerrar">✕</button></div>
+  <label>Día del bolo</label>
+  <input type="date" id="cgDate" required>
+  <label>Bolo</label>
+  <input id="cgName" placeholder="Ej: Procesión Semana Santa" list="cgNames">
+  <datalist id="cgNames"></datalist>
+  <label>Cuánto cobra (€)</label>
+  <input type="number" id="cgFee" inputmode="decimal" step="0.01" min="0" placeholder="0">
+  <div class="actions"><button type="submit" class="primary">Guardar</button></div>
 </form>
 
 <!-- Nueva carpeta -->
@@ -500,13 +557,15 @@ const THEMES = {
   grafito:{name:"Grafito", hero:"linear-gradient(140deg,#4b5563 0%,#273040 55%,#141a24 100%)", shadow:"rgba(30,38,50,.35)", bg:"#f3f4f5", card2:"#eef0f2", chip:"#e4e6e9", line:"#e1e4e7", accent:"#ea6a1f", ink:"#1a202b"},
   fuego:  {name:"Fuego",   hero:"linear-gradient(140deg,#d9541e 0%,#9a2f12 55%,#5a1a0a 100%)", shadow:"rgba(154,47,18,.35)", bg:"#f6f3f0", card2:"#f2eeea", chip:"#e9e3dd", line:"#e6dfd8", accent:"#d9541e", ink:"#2a140c"},
 };
-const KEY = "bolos.v1", SKEY = "tbols.settings";
+const KEY = "bolos.v1", SKEY = "tbols.settings", CKEY = "tbols.comps";
 
 let gigs = load(KEY, []).filter(g=>g && g.id && g.date).map(g=>({paid:false, amount:0, ...g}));   // tolera datos de versiones anteriores
 let cfg = Object.assign({theme:"billete", y:15, r:45}, load(SKEY, {}));
 let filter = "Todas", showDone = true, editingId = null, formCat = "Banda";
 let calMonth = startOfMonth(new Date()), selDay = isoDay(new Date());
 const openFolders = new Set();
+const normC = c => ({fee:0, inst:"", phone:"", notes:"", ...c, gigs:Array.isArray(c.gigs)?c.gigs.filter(x=>x&&x.id&&x.date):[]});
+let comps = load(CKEY, []).filter(c=>c && c.id && c.name).map(normC);   // acompañantes (amigos que van a los bolos)
 let folders = load("tbols.folders", []);               // carpetas creadas (aunque estén vacías)
 const FKEY = "tbols.folders";
 let formDates = [];
@@ -603,7 +662,7 @@ function snapshot(){
   snapT=setTimeout(async()=>{
     try{
       if(!gigs.length) return;                                   // nunca machacar la copia con datos vacíos
-      const data={gigs,cfg,folders,ts:Date.now()};
+      const data={gigs,cfg,folders,comps,ts:Date.now()};
       await IDB.set("latest",data); await IDB.set("snap-"+isoDay(new Date()),data);
       const ks=(await IDB.keys()).filter(k=>String(k).startsWith("snap-")).sort(); while(ks.length>7) await IDB.del(ks.shift());
       refreshBackupInfo();
@@ -616,6 +675,7 @@ function applyData(d, msg){
   gigs = arr.filter(g=>g && g.id && g.date).map(g=>({paid:false, amount:0, ...g}));
   if(d.cfg) cfg=Object.assign(cfg,d.cfg);
   if(Array.isArray(d.folders)) folders=d.folders;
+  if(Array.isArray(d.comps)){ comps=d.comps.filter(c=>c&&c.id&&c.name).map(normC); store(CKEY,comps); drawComps(); }
   store(SKEY,cfg); store(FKEY,folders); applyTheme(); save(); drawSettings(); refreshBackupInfo(); if(msg) toast(msg);
 }
 const fmtShort = ts => new Date(ts).toLocaleDateString("es-ES",{day:"numeric",month:"short"});
@@ -634,7 +694,7 @@ async function refreshBackupInfo(){
 const b64e = bytes => { let t=""; bytes.forEach(b=>t+=String.fromCharCode(b)); return btoa(t).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); };
 const b64d = str => { str=str.replace(/-/g,"+").replace(/_/g,"/"); while(str.length%4) str+="="; return Uint8Array.from(atob(str), c=>c.charCodeAt(0)); };
 async function makeCode(){
-  const bytes=new TextEncoder().encode(JSON.stringify({v:2,gigs,cfg,folders}));
+  const bytes=new TextEncoder().encode(JSON.stringify({v:2,gigs,cfg,folders,comps}));
   if (window.CompressionStream){
     const out=await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
     return "TBOLS1:"+b64e(new Uint8Array(out));
@@ -729,6 +789,9 @@ function mergeGigs(d){
   d.gigs.forEach(g=>{ if(!g||!g.id||!g.date) return; const mine=have.get(g.id);
     if(!mine){ gigs.push({paid:false,amount:0,...g}); have.set(g.id,g); added++; }
     else if(g.paid && !mine.paid){ mine.paid=true; mine.paidAt=g.paidAt||isoDay(new Date()); paid++; } });
+  (d.comps||[]).forEach(c=>{ if(!c||!c.id||!c.name) return; const m=comps.find(x=>x.id===c.id);
+    if(!m) comps.push(normC(c)); else (c.gigs||[]).forEach(x=>{ if(x&&x.id&&x.date&&!m.gigs.some(y=>y.id===x.id)) m.gigs.push(x); }); });
+  store(CKEY,comps); drawComps();
   (d.folders||[]).forEach(f=>ensureFolder(f.cat,f.name)); gigs.filter(g=>g.folder).forEach(g=>ensureFolder(g.cat,g.folder));
   save(); drawSettings(); refreshBackupInfo(); render();
   toast(added||paid ? `🤝 ${added} nuevos${paid?` y ${paid} marcados como pagados`:""}` : "Ya tenías todo lo del código");
@@ -781,9 +844,9 @@ $("#tImport").onclick = async () => {
   closeSheets(); $("#tPaste").value="";
 };
 
-async function keepBefore(){ try{ if(gigs.length) await IDB.set("before-change",{gigs,cfg,folders,ts:Date.now()}); }catch(_){} }   // para poder deshacer una importación/restauración
+async function keepBefore(){ try{ if(gigs.length) await IDB.set("before-change",{gigs,cfg,folders,comps,ts:Date.now()}); }catch(_){} }   // para poder deshacer una importación/restauración
 async function exportData(){
-  const json=JSON.stringify({v:2,gigs,cfg,folders},null,2), name=`tbols-${isoDay(new Date())}.json`;
+  const json=JSON.stringify({v:2,gigs,cfg,folders,comps},null,2), name=`tbols-${isoDay(new Date())}.json`;
   const file=new File([json],name,{type:"application/json"});
   try{
     if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:"Copia de Tbols"}); store("tbols.lastExport",Date.now()); refreshBackupInfo(); toast("💾 Copia guardada"); return; }
@@ -791,6 +854,73 @@ async function exportData(){
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([json],{type:"application/json"})); a.download=name; a.click();
   store("tbols.lastExport",Date.now()); refreshBackupInfo(); toast("💾 Copia descargada");
 }
+/* ---------- Acompañantes ---------- */
+const swap = sel => { document.querySelectorAll(".sheet").forEach(x=>x.classList.remove("on")); show(sel); };
+const hueOf = s => [...String(s)].reduce((a,ch)=>(a*31+ch.charCodeAt(0))%360,7);
+const compSort = c => [...c.gigs].sort((a,b)=>b.date.localeCompare(a.date));
+function saveComps(){ store(CKEY,comps); drawComps(); snapshot(); }
+function drawComps(){
+  const el=$("#cList");
+  if(!comps.length){ el.innerHTML=`<div class="hint" style="text-align:center;padding:26px 10px">Aún no has añadido a nadie.<br>Añade a tus amigos con su instrumento y lo que cobran.</div>`; return; }
+  el.innerHTML=[...comps].sort((a,b)=>a.name.localeCompare(b.name,"es")).map(c=>{
+    const gs=compSort(c), n=gs.length, h=c.hue??hueOf(c.name);
+    const l1=[c.inst, c.fee?eur(c.fee)+" €":""].filter(Boolean).join(" · ");
+    const l2=n?`${n} ${n===1?"bolo":"bolos"} · último ${fmtShort(parseDay(gs[0].date))}`:"Aún sin bolos";
+    return `<div class="crow" data-cedit="${esc(c.id)}"><div class="ca" style="background:hsl(${h} 55% 90%);color:hsl(${h} 45% 30%)">${esc(c.name.trim().charAt(0).toUpperCase()||"?")}</div><div class="ct"><div class="cn">${esc(c.name)}</div><small>${esc(l1||"Sin datos")}</small><small>${l2}</small></div>${c.phone?`<a class="cbtn" href="tel:${esc(c.phone.replace(/[^\d+]/g,""))}" aria-label="Llamar a ${esc(c.name)}">📞</a>`:""}<button type="button" class="cbtn" data-clog="${esc(c.id)}" aria-label="Apuntar un bolo">＋</button></div>`;
+  }).join("");
+}
+function openComps(){ drawComps(); swap("#csheet"); }
+let editC=null, logC=null;
+function drawCompHist(c){
+  const gs=c?compSort(c):[]; $("#cHistWrap").hidden=!gs.length; if(!gs.length) return;
+  const tot=gs.reduce((a,g)=>a+(+g.fee||0),0);
+  $("#cHistLbl").textContent=`Historial · ${gs.length} ${gs.length===1?"bolo":"bolos"} · ${eur(tot)} € en total`;
+  $("#cHist").innerHTML=gs.map(g=>`<div class="chist"><div>${esc(g.title||"Bolo")}<small>${fmtDate(g.date)}${g.fee?" · "+eur(g.fee)+" €":""}</small></div><button type="button" data-crm="${esc(g.id)}" aria-label="Quitar">✕</button></div>`).join("");
+}
+function openCompForm(id){
+  editC=id||null; const c=id?comps.find(x=>x.id===id):null;
+  $("#cfTitle").textContent=c?"Editar acompañante":"Nuevo acompañante";
+  $("#cName").value=c?c.name:""; $("#cInst").value=c?c.inst:""; $("#cFee").value=c&&c.fee?c.fee:""; $("#cPhone").value=c?c.phone:""; $("#cNotes").value=c?c.notes:"";
+  $("#cInsts").innerHTML=["Trompeta","Trombón","Trompa","Tuba","Bombardino","Saxofón","Clarinete","Flauta","Oboe","Fagot","Piano","Teclado","Guitarra","Bajo","Contrabajo","Batería","Caja","Bombo","Platillos","Percusión","Violín","Viola","Violonchelo","Voz"].map(i=>`<option value="${i}">`).join("");
+  $("#cDel").hidden=!c; drawCompHist(c); swap("#cfsheet");
+  if(!c) setTimeout(()=>$("#cName").focus(),380);
+}
+function openCompLog(id){
+  const c=comps.find(x=>x.id===id); if(!c) return; logC=id;
+  $("#cgTitle").textContent="Apuntar bolo · "+c.name.split(" ")[0];
+  $("#cgDate").value=isoDay(new Date()); $("#cgName").value=""; $("#cgFee").value=c.fee||"";
+  $("#cgNames").innerHTML=[...new Set(gigs.map(g=>g.name).filter(Boolean))].slice(0,40).map(n=>`<option value="${esc(n)}">`).join("");
+  swap("#cgsheet");
+}
+$("#compBtn").onclick = openComps;
+$("#cAdd").onclick = () => openCompForm(null);
+$("#cList").onclick = e => {
+  if(e.target.closest("a.cbtn")) return;
+  const lg=e.target.closest("[data-clog]"); if(lg){ openCompLog(lg.dataset.clog); return; }
+  const r=e.target.closest("[data-cedit]"); if(r) openCompForm(r.dataset.cedit);
+};
+$("#cfsheet").onsubmit = e => {
+  e.preventDefault(); const name=$("#cName").value.trim(); if(!name) return;
+  const d={name, inst:$("#cInst").value.trim(), fee:Number($("#cFee").value)||0, phone:$("#cPhone").value.trim(), notes:$("#cNotes").value.trim()};
+  const c=editC&&comps.find(x=>x.id===editC);
+  if(c) Object.assign(c,d); else comps.push(normC({id:"c"+Date.now().toString(36)+Math.random().toString(36).slice(2,5), hue:hueOf(name), gigs:[], ...d}));
+  saveComps(); toast(c?"Acompañante actualizado":"🤝 Acompañante añadido"); openComps();
+};
+$("#cHist").onclick = e => {
+  const b=e.target.closest("[data-crm]"); if(!b) return; const c=comps.find(x=>x.id===editC); if(!c) return;
+  c.gigs=c.gigs.filter(g=>g.id!==b.dataset.crm); saveComps(); drawCompHist(c);
+};
+$("#cDel").onclick = async () => {
+  const c=comps.find(x=>x.id===editC); if(!c) return;
+  const ok=await confirmDlg({icon:"🤝", title:"¿Seguro que quieres borrar al acompañante?", text:`“${c.name}” y su historial de bolos se borrarán.`, yes:"Sí, borrar"});
+  if(!ok) return; comps=comps.filter(x=>x.id!==editC); saveComps(); toast(`“${c.name}” borrado`); openComps();
+};
+$("#cgsheet").onsubmit = e => {
+  e.preventDefault(); const c=comps.find(x=>x.id===logC); if(!c) return;
+  const date=$("#cgDate").value; if(!date) return;
+  c.gigs.push({id:"l"+Date.now().toString(36)+Math.random().toString(36).slice(2,5), date, title:$("#cgName").value.trim(), fee:Number($("#cgFee").value)||0});
+  saveComps(); toast(`${c.name.split(" ")[0]}: bolo apuntado`); openComps();
+};
 function applyTheme(){
   const t = THEMES[cfg.theme] || THEMES.billete, r = document.documentElement.style;
   r.setProperty("--hero", t.hero); r.setProperty("--heroShadow", t.shadow); r.setProperty("--bg", t.bg);
@@ -1255,7 +1385,7 @@ let tt; function toast(m){ const el=$("#toast"); el.textContent=m; el.classList.
 let lastTap=0; document.addEventListener("touchend",e=>{ const n=Date.now(); if(n-lastTap<350 && !e.target.closest("input,textarea")) e.preventDefault(); lastTap=n; },{passive:false});
 document.addEventListener("touchmove",e=>{ if(e.touches.length>1) e.preventDefault(); },{passive:false});
 if (load("tbols.since",null)===null) store("tbols.since", Date.now());
-document.body.classList.add("boot"); applyTheme(); render(); setTimeout(()=>document.body.classList.remove("boot"),1100);
+document.body.classList.add("boot"); applyTheme(); drawComps(); render(); setTimeout(()=>document.body.classList.remove("boot"),1100);
 (async()=>{                                                      // pide almacenamiento persistente y recupera si el móvil borró los datos
   try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
   try{
